@@ -3,7 +3,7 @@
 Every source is optional: if one fails, the previous values for that series are kept
 (from the existing site/data.json), so one broken source never blanks the page.
 """
-import csv, datetime as dt, io, json, os, sys, urllib.request
+import csv, datetime as dt, io, json, os, sys, time, urllib.request
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "site", "data.json")
 START = (dt.date.today() - dt.timedelta(days=400)).isoformat()
@@ -11,10 +11,17 @@ UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) fx-macro-bias/1.0", "Accept
 MON = {m: i + 1 for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split())}
 
 
-def get(url, timeout=60):
+def get(url, timeout=90, tries=3):
     req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        raw = r.read()
+    for i in range(tries):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                raw = r.read()
+            break
+        except Exception:
+            if i == tries - 1:
+                raise
+            time.sleep(10 * (i + 1))
     for enc in ("utf-8", "shift_jis", "latin-1"):
         try:
             return raw.decode(enc)
@@ -43,16 +50,61 @@ def fred(sid):
     return clean((r[0], num(r[1])) for r in csv.reader(io.StringIO(t)) if len(r) > 1 and r[0][:1].isdigit())
 
 
+def first(*fns):
+    errs = []
+    for fn in fns:
+        try:
+            s = fn()
+            if len(s) >= 30:
+                return s
+            errs.append(f"{len(s)} rows")
+        except Exception as e:
+            errs.append(f"{e.__class__.__name__}: {e}")
+    raise RuntimeError(" | ".join(errs))
+
+
+def treasury(col):
+    """US Treasury daily par yield curve (home.treasury.gov), one CSV per year."""
+    out = []
+    for y in sorted({dt.date.fromisoformat(START).year, dt.date.today().year}):
+        t = get("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
+                f"{y}/all?type=daily_treasury_yield_curve&field_tdr_date_value={y}&page&_format=csv")
+        for r in csv.DictReader(io.StringIO(t)):
+            m, d, yy = r["Date"].split("/")
+            out.append((f"{yy}-{m}-{d}", num(r.get(col))))
+    return clean(out)
+
+
+def cboe_vix():
+    t = get("https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv")
+    out = []
+    for r in csv.DictReader(io.StringIO(t)):
+        m, d, y = r["DATE"].split("/")
+        out.append((f"{y}-{int(m):02d}-{int(d):02d}", num(r["CLOSE"])))
+    return clean(out)
+
+
+def stooq_spx():
+    t = get("https://stooq.com/q/d/l/?s=%5Espx&i=d")
+    return clean((r["Date"], num(r["Close"])) for r in csv.DictReader(io.StringIO(t)))
+
+
 def bundesbank_de2y():
     t = get("https://api.statistiken.bundesbank.de/rest/data/BBSIS/D.I.ZST.ZI.EUR.S1311.B.A604.R02XX.R.A.A._Z._Z.A"
             f"?startPeriod={START}&format=csv&lang=en")
     return clean((r[0], num(r[1])) for r in csv.reader(io.StringIO(t)) if len(r) > 1 and len(r[0]) == 10 and r[0][4] == "-")
 
 
-def ecb_fx(ccy):
-    t = get(f"https://data-api.ecb.europa.eu/service/data/EXR/D.{ccy}.EUR.SP00.A?format=csvdata&startPeriod={START}")
-    rd = csv.DictReader(io.StringIO(t))
-    return clean((r["TIME_PERIOD"], num(r["OBS_VALUE"])) for r in rd)
+def ecb_fx_all(ccys):
+    """All currencies in one request (separate requests get rate-limited with HTTP 503)."""
+    t = get(f"https://data-api.ecb.europa.eu/service/data/EXR/D.{'+'.join(ccys)}.EUR.SP00.A"
+            f"?format=csvdata&startPeriod={START}")
+    out = {c: {} for c in ccys}
+    for r in csv.DictReader(io.StringIO(t)):
+        v = num(r["OBS_VALUE"])
+        if v is not None and r["CURRENCY"] in out:
+            out[r["CURRENCY"]][r["TIME_PERIOD"]] = v
+    return out
 
 
 def boc_ca2y():
@@ -105,8 +157,10 @@ def boe_uk5y():
 
 
 SOURCES = {
-    "us2y": lambda: fred("DGS2"), "us5y": lambda: fred("DGS5"),
-    "vix": lambda: fred("VIXCLS"), "spx": lambda: fred("SP500"),
+    "us2y": lambda: first(lambda: treasury("2 Yr"), lambda: fred("DGS2")),
+    "us5y": lambda: first(lambda: treasury("5 Yr"), lambda: fred("DGS5")),
+    "vix": lambda: first(cboe_vix, lambda: fred("VIXCLS")),
+    "spx": lambda: first(lambda: fred("SP500"), stooq_spx),
     "de2y": bundesbank_de2y, "uk5y": boe_uk5y, "jp2y": mof_jp2y,
     "ch2y": snb_ch2y, "au2y": rba_au2y, "ca2y": boc_ca2y,
 }
@@ -129,14 +183,15 @@ def main():
         except Exception as e:
             series[name] = prev.get("series", {}).get(name, [])
             status[name] = f"FAILED ({e.__class__.__name__}: {e}); kept previous"
-    eur = {}
-    for c in FX_CCY:
-        try:
-            eur[c] = dict(ecb_fx(c))
-            status["ecb_" + c] = "ok"
-        except Exception as e:
-            eur[c] = None
-            status["ecb_" + c] = f"FAILED ({e})"
+    try:
+        eur = ecb_fx_all(FX_CCY)
+        for c in FX_CCY:
+            if len(eur[c]) < 30:
+                eur[c] = None
+            status["ecb_" + c] = "ok" if eur[c] else "FAILED (no rows)"
+    except Exception as e:
+        eur = {c: None for c in FX_CCY}
+        status["ecb"] = f"FAILED ({e}); kept previous FX"
     fx = dict(prev.get("fx", {}))
     if eur["USD"]:
         usd = eur["USD"]
