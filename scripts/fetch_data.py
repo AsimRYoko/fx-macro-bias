@@ -6,7 +6,7 @@ Every source is optional: if one fails, the previous values for that series are 
 import csv, datetime as dt, io, json, os, sys, time, urllib.request
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "site", "data.json")
-START = (dt.date.today() - dt.timedelta(days=400)).isoformat()
+START = (dt.date.today() - dt.timedelta(days=620)).isoformat()
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) fx-macro-bias/1.0", "Accept": "*/*"}
 MON = {m: i + 1 for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split())}
 
