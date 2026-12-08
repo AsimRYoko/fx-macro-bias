@@ -5,7 +5,7 @@ on:
     # Weekdays 06:30 UTC (morning in London) and 16:30 UTC (after ECB and Bundesbank publish)
     - cron: "30 6 * * 1-5"
     - cron: "30 16 * * 1-5"
-  workflow_dispatch:
+  workflow_dispatch: # "Run workflow" button in the Actions tab
   push:
     branches: [main]
     paths: ["site/index.html", "scripts/**", ".github/workflows/**"]
