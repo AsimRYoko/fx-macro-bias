@@ -75,13 +75,19 @@ def treasury(col):
     return clean(out)
 
 
-def cboe_vix():
-    t = get("https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv")
+def cboe(sym):
+    """Cboe daily index history CSV (DATE as MM/DD/YYYY, CLOSE column)."""
+    t = get(f"https://cdn.cboe.com/api/global/us_indices/daily_prices/{sym}_History.csv")
     out = []
     for r in csv.DictReader(io.StringIO(t)):
+        r = {k.strip().upper(): v for k, v in r.items() if k}
         m, d, y = r["DATE"].split("/")
-        out.append((f"{y}-{int(m):02d}-{int(d):02d}", num(r["CLOSE"])))
+        out.append((f"{y}-{int(m):02d}-{int(d):02d}", num(r.get("CLOSE") or r.get("SPX"))))
     return clean(out)
+
+
+def cboe_vix():
+    return cboe("VIX")
 
 
 def stooq_spx():
@@ -160,7 +166,7 @@ SOURCES = {
     "us2y": lambda: first(lambda: treasury("2 Yr"), lambda: fred("DGS2")),
     "us5y": lambda: first(lambda: treasury("5 Yr"), lambda: fred("DGS5")),
     "vix": lambda: first(cboe_vix, lambda: fred("VIXCLS")),
-    "spx": lambda: first(lambda: fred("SP500"), stooq_spx),
+    "spx": lambda: first(lambda: cboe("SPX"), lambda: fred("SP500", ), stooq_spx),
     "de2y": bundesbank_de2y, "uk5y": boe_uk5y, "jp2y": mof_jp2y,
     "ch2y": snb_ch2y, "au2y": rba_au2y, "ca2y": boc_ca2y,
 }
