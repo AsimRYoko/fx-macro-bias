@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FX macro bias</title>
-<meta name="claude:search" content="A daily macro bias board for the seven major forex pairs: EURUSD, GBPUSD, USDJPY, USDCHF, AUDUSD, USDCAD and NZDUSD. Each pair gets a long, short or neutral bias from the change in its 2-year government bond yield gap against the US and a risk-on or risk-off gauge built from the VIX and the S&amp;P 500. Clean white briefing page with a ranked board of pairs, a bias meter and yield gap charts for the chosen pair, and the rules written out. Also known as an intermarket or fundamental bias filter.">
+<meta name="claude:search" content="A daily macro bias board for the seven major forex pairs: EURUSD, GBPUSD, USDJPY, USDCHF, AUDUSD, USDCAD and NZDUSD. Each pair gets a long, short or neutral bias from the change in its 2-year government bond yield gap against the US and a risk-on or risk-off gauge built from the VIX and the S&amp;P 500. A dark instrument panel of seven dial gauges, one per pair, then a white briefing page with a bias meter and yield gap charts for the chosen pair, and the rules written out. Also known as an intermarket or fundamental bias filter.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: a morning desk briefing, plain and exact; the calls first, the evidence under them.
    IDEA: a wind board: which way the macro wind blows on each major pair today.
-   PICTURE: a ranked board of seven pairs with diverging score bars, then a meter and charts for the chosen pair.
+   PICTURE: a dark instrument panel of seven glowing dials, needle at today's score, ghost needle for last year.
    COLOUR and TYPE: white, ink #101418, slate; short red, long green. Manrope.
    LAYOUT: headline, board, chosen pair detail, risk mood, rules and sources. */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#e9edf2);--mut:light-dark(#5b6673,#9aa6b2);--line:light-dark(#e3e7ec,#2a323b);--card:light-dark(#f6f8fa,#171d24);--sel:light-dark(#fff6cf,#2b2814);--short:light-dark(#c7362f,#ff6b61);--long:light-dark(#11804a,#3fd18a);--flat:light-dark(#6b7684,#9aa6b2);--us:light-dark(#2350c8,#7ea2ff);--fx:light-dark(#101418,#e9edf2)}
@@ -23,21 +23,23 @@ h1{font-size:clamp(28px,5vw,46px);line-height:1.05;margin:0 0 10px;text-wrap:bal
 h2{font-size:22px;margin:0 0 6px;line-height:1.2}
 p{margin:0 0 12px;max-width:68ch}
 .mut{color:var(--mut);font-size:14px}
-.board{border-top:2px solid var(--ink);margin-top:14px}
-.pr{display:grid;grid-template-columns:7.5em 7.5em minmax(0,1fr) 5em 5em 5em;gap:12px;align-items:center;padding:10px 8px;border:0;border-bottom:1px solid var(--line);cursor:pointer;background:none;width:100%;text-align:left;color:inherit;font:inherit;min-height:52px}
-.pr:hover{background:var(--card)}.pr[aria-pressed=true]{background:var(--sel)}
-.pr:focus-visible{outline:3px solid var(--us);outline-offset:-3px}
-.ph{font-size:13px;color:var(--mut);cursor:default;min-height:0}.ph:hover{background:none}
-.pn{font-weight:800;font-size:18px}
-.pill{font-weight:700;font-size:14px;white-space:nowrap}
-.bar{position:relative;height:14px;background:var(--card);border-radius:3px}
-.bar::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--mut)}
-.bar i{position:absolute;top:3px;bottom:3px;border-radius:2px}.bar .ly{position:absolute;top:0;bottom:0;border:1.5px dashed var(--mut);border-radius:3px}
-.k.ly{color:var(--mut)}
+.panel{background:#0e141b;color:#eef2f6}.panel .mut{color:#9aa6b2}
+.dials{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:14px;margin-top:18px}
+.dial{background:linear-gradient(180deg,#18212b,#111820);border:1px solid #26313d;border-radius:16px;padding:12px 10px 12px;color:#eef2f6;font:inherit;text-align:center;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.05);transition:transform .15s,border-color .15s}
+.dial:hover{transform:translateY(-2px);border-color:#3a4756}
+.dial[aria-pressed=true]{border-color:#ffd84a;box-shadow:0 0 0 2px rgba(255,216,74,.35),0 8px 20px rgba(0,0,0,.3)}
+.dial:focus-visible{outline:3px solid #7ea2ff;outline-offset:2px}
+.dial svg{display:block;width:100%;height:auto}
+.dn{font-weight:800;font-size:18px;letter-spacing:.02em;margin-top:2px}
+.dc{font-weight:700;font-size:15px}
+.dly{font-size:13px;color:#9aa6b2;margin-top:2px}
+.dv{font-weight:800;font-size:22px;font-variant-numeric:tabular-nums;line-height:1.1;margin-top:-6px}
+.meterbox{background:linear-gradient(180deg,#18212b,#111820);border:1px solid #26313d;border-radius:18px;padding:16px 18px 14px;color:#eef2f6;text-align:center;margin-bottom:16px}
+.meterbox .dv{font-size:30px}
 .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:15px}
 .s{color:var(--short)}.l{color:var(--long)}.f{color:var(--flat)}
 .detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:clamp(16px,3vw,36px);align-items:start}
-.meter{position:relative;height:190px}.meter svg{position:absolute;inset:0;width:100%;height:100%}
+
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
 .k{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
@@ -51,18 +53,19 @@ p{margin:0 0 12px;max-width:68ch}
 ol li{margin-bottom:8px;max-width:70ch}
 table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 .stale{color:var(--short);font-weight:700}
-@media(max-width:760px){.detail{grid-template-columns:minmax(0,1fr)}.pr{grid-template-columns:5.4em 6.4em minmax(0,1fr) 3.4em 3.6em;gap:6px}.pr .rk{display:none}.pn{font-size:16px}}
+@media(max-width:760px){.detail{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.dials{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.dial{padding:10px 6px}.dn{font-size:16px}.dc{font-size:13px}.dv{font-size:19px}.dly{font-size:12px}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
-@media(prefers-reduced-motion:no-preference){#needle{transition:transform .8s cubic-bezier(.2,.8,.2,1)}}
+@media(prefers-reduced-motion:no-preference){.needle{transition:transform .9s cubic-bezier(.2,.8,.2,1)}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<section class="band"><div class="wrap">
-  <div class="mut">Daily macro bias · 7 major pairs · v3</div>
+<section class="band panel"><div class="wrap">
+  <div class="mut">Daily macro bias · 7 major pairs · v4</div>
   <h1 id="headline">Loading today's macro bias…</h1>
   <p id="summary" class="mut">Reading yields, VIX and the S&amp;P 500.</p>
-  <div class="board" id="board" role="group" aria-label="Pairs ranked by bias"></div>
+  <div class="dials" id="board" role="group" aria-label="Pairs ranked by bias"></div>
   <p class="mut" id="asof" style="margin-top:10px"></p>
 </div></section>
 
@@ -70,7 +73,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;p
   <h2 id="dTitle">Pair detail</h2>
   <div class="detail">
     <div>
-      <div class="meter" id="meter"><svg id="msvg" role="img" aria-label="Bias meter from short to long"></svg></div>
+      <div class="meterbox" id="meter"></div>
       <div class="card" id="rates"><div class="tag" id="rTag">Rates</div><div id="rWhy" class="mut" style="margin-bottom:8px"></div><div id="rRows"></div></div>
     </div>
     <div>
@@ -108,6 +111,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;p
 <script>
 {
 const $=id=>document.getElementById(id);
+const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(v,d=2)=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(d);
 const pd=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const dname=s=>pd(s).toLocaleDateString(undefined,{day:'numeric',month:'short'});
@@ -162,18 +166,16 @@ function render(){
   const strong=R.pairs.filter(o=>Math.abs(o.t)>0.75).length;
   $('headline').textContent=usd<-0.25?'The macro wind is against the dollar':usd>0.25?'The dollar has the macro wind behind it':'No clear macro wind on the dollar';
   $('summary').textContent=`${rk.lab} markets and the rate gaps give ${strong} of 7 pairs a full-strength bias today. Average dollar score ${fmt(usd)}`+(usdLy!=null?`, against ${fmt(usdLy)} a year ago (${dname(R.lyDate)} ${pd(R.lyDate).getFullYear()}, when markets were ${LY.rk.lab.toLowerCase()}).`:'.')+' Tap a pair for its detail.';
-  const bd=$('board');bd.innerHTML='<div class="pr ph" aria-hidden="true"><span>Pair</span><span>Bias</span><span>Short ← score → Long</span><span class="num rk">Rates</span><span class="num">Last yr</span><span class="num">Today</span></div>';
+  const bd=$('board');bd.replaceChildren();
   R.pairs.forEach(o=>{
-    const b=document.createElement('button');b.className='pr';b.type='button';b.id='pair-'+o.p.toLowerCase();b.setAttribute('aria-pressed',o.p===sel);
-    const w=Math.min(Math.abs(o.t)/1.75,1)*50,c=o.t>0?'var(--long)':o.t<0?'var(--short)':'var(--flat)';
-    const lw=o.ly?Math.min(Math.abs(o.ly.t)/1.75,1)*50:0;
-    b.innerHTML=`<span class="pn"></span><span class="pill ${cls(o.t)}"></span><span class="bar">${o.ly?`<b class="ly" style="left:${o.ly.t>=0?50:50-lw}%;width:${lw}%"></b>`:''}<i style="left:${o.t>=0?50:50-w}%;width:${w}%;background:${c}"></i></span><span class="num rk"></span><span class="num lyv"></span><span class="num" style="font-weight:800"></span>`;
-    const s=b.children;s[0].textContent=o.p;s[1].textContent=o.call;s[3].textContent=o.gap?fmt(o.r):'n/a';s[4].textContent=o.ly?fmt(o.ly.t):'–';s[5].textContent=fmt(o.t);
+    const b=document.createElement('button');b.className='dial';b.type='button';b.id='pair-'+o.p.toLowerCase();b.setAttribute('aria-pressed',o.p===sel);
+    b.innerHTML=dialSVG(o.t,o.ly?o.ly.t:null,false)+'<div class="dv"></div><div class="dn"></div><div class="dc"></div><div class="dly"></div>';
+    const [,v,n,c,l]=b.children;v.textContent=fmt(o.t);v.style.color=dcol(o.t);n.textContent=o.p;c.textContent=o.call;c.style.color=dcol(o.t);l.textContent=o.ly?`Last year ${fmt(o.ly.t)}`:'Last year –';
     b.onclick=()=>{sel=o.p;try{history.replaceState(null,'','#'+o.p.toLowerCase())}catch(e){}render();$('dTitle').scrollIntoView({behavior:'smooth',block:'start'})};
     bd.append(b);
   });
   const upd=new Date(D.updated),age=(Date.now()-upd)/864e5;
-  $('asof').textContent=`Outline bar = same day last year. Data snapshot ${upd.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})}`+(age>3?' · over 3 days old':'');
+  $('asof').textContent=`Dashed needle = same day last year. Data snapshot ${upd.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})}`+(age>3?' · over 3 days old':'');
   if(age>3)$('asof').className='stale';
   $('upd').textContent=upd.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
   const kt=$('kTag');kt.className='tag '+(rk.m>0?'l':rk.m<0?'s':'f');kt.textContent=rk.lab+(LY?` · a year ago: ${LY.rk.lab}`:'');
@@ -197,18 +199,27 @@ function detail(){
   $('lg1').textContent=o.gap?`${o.lb} − ${o.lq} gap (left, %)`:'No yield gap';$('lg2').textContent=`${o.p} (right)`;
   $('chartNote').textContent=(o.gap?'When the blue line and the pair move together, rates are driving the pair. ':'')+'Dashed lines are the same months last year.';
 }
+const DL=1.75,DC={s:[255,93,82],f:[139,151,165],l:[53,208,127]};
+const mix=(a,b,k)=>a.map((x,i)=>Math.round(x+(b[i]-x)*k));
+const dcol=v=>{const k=Math.min(Math.abs(v)/1.25,1);return `rgb(${mix(DC.f,v<0?DC.s:DC.l,k).join(',')})`};
+function dialSVG(t,ly,big){
+  const cx=100,cy=102,r=80,ang=v=>Math.PI*(1-(clamp(v,-DL,DL)+DL)/(2*DL));
+  const P=(v,rr)=>[(cx+rr*Math.cos(ang(v))).toFixed(2),(cy-rr*Math.sin(ang(v))).toFixed(2)];
+  let h='';const N=56;
+  for(let i=0;i<N;i++){const a=-DL+2*DL*i/N,b=-DL+2*DL*(i+1)/N-.012,m=(a+b)/2;
+    const on=t>=0?(m>=0&&m<=t):(m<=0&&m>=t);const [x1,y1]=P(a,r),[x2,y2]=P(b,r);
+    h+=`<path d="M${x1},${y1} A${r},${r} 0 0 1 ${x2},${y2}" stroke="${dcol(m)}" stroke-width="12" fill="none" opacity="${on?1:.22}"/>`}
+  for(const v of [-DL,-1.25,-.75,-.25,0,.25,.75,1.25,DL]){const maj=[-.75,-.25,.25,.75,0].includes(v);const [a,b]=P(v,r-10),[c,d]=P(v,r-(maj?20:15));h+=`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="#5d6b7a" stroke-width="${maj?1.6:1}"/>`}
+  if(big){const lab=(v,s,anc)=>{const [x,y]=P(v,r-30);return `<text x="${x}" y="${(+y+3).toFixed(1)}" text-anchor="${anc}" font-size="8.5" fill="#8b97a5">${s}</text>`};h+=lab(-1.25,'Short','start')+lab(0,'Neutral','middle')+lab(1.25,'Long','end')}
+  if(ly!=null){const [x,y]=P(ly,r-6);h+=`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#c9d2dc" stroke-width="1.6" stroke-dasharray="3 3" opacity=".55"/><circle cx="${x}" cy="${y}" r="3" fill="none" stroke="#c9d2dc" opacity=".7"/>`}
+  const deg=(-ang(t)*180/Math.PI).toFixed(1);
+  h+=`<g class="needle" style="transform-origin:${cx}px ${cy}px;transform:rotate(${deg}deg)"><polygon points="${cx-6},${cy-3.2} ${cx+r-14},${cy-.8} ${cx+r-14},${cy+.8} ${cx-6},${cy+3.2}" fill="#f4f7fa" filter="url(#glow)"/></g>`;
+  h+=`<circle cx="${cx}" cy="${cy}" r="8" fill="#1c2631" stroke="${dcol(t)}" stroke-width="2.5"/><circle cx="${cx}" cy="${cy}" r="2.5" fill="#f4f7fa"/>`;
+  return `<svg viewBox="0 0 200 116" role="img" aria-label="Score ${fmt(t)} from short to long"><defs><filter id="glow" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>${h}</svg>`;
+}
 function drawMeter(){
-  const s=$('msvg'),W=s.clientWidth,H=s.clientHeight;if(!W||!R)return;const o=R.pairs.find(x=>x.p===sel),L=1.75;
-  const cx=W/2,cy=H-34,r=Math.min(W/2-20,H-50);
-  const ang=v=>Math.PI*(1-(v+L)/(2*L));const P=(v,rr)=>[cx+rr*Math.cos(ang(v)),cy-rr*Math.sin(ang(v))];
-  const arc=(a,b,col)=>{const [x1,y1]=P(a,r),[x2,y2]=P(b,r);return `<path d="M${x1},${y1} A${r},${r} 0 0 1 ${x2},${y2}" stroke="${col}" stroke-width="18" fill="none"/>`};
-  let h=[[-L,-.75,'--short',1],[-.75,-.25,'--short',.45],[-.25,.25,'--flat',.35],[.25,.75,'--long',.45],[.75,L,'--long',1]].map(([a,b,c,op])=>`<g opacity="${op}">${arc(a+.02,b-.02,css(c))}</g>`).join('');
-  const lab=(v,t,anc)=>{const [x,y]=P(v,r+22);return `<text x="${x}" y="${y}" text-anchor="${anc}" font-size="13" fill="${css('--mut')}">${t}</text>`};
-  if(W>=300)h+=lab(-L,'Short','start')+lab(L,'Long','end');
-  h+=lab(0,'Neutral','middle');
-  const deg=-(ang(clamp(o.t,-L,L))*180/Math.PI);
-  h+=`<g id="needle" style="transform-origin:${cx}px ${cy}px;transform:rotate(${deg}deg)"><line x1="${cx}" y1="${cy}" x2="${cx+r-26}" y2="${cy}" stroke="${css('--ink')}" stroke-width="4" stroke-linecap="round"/></g><circle cx="${cx}" cy="${cy}" r="8" fill="${css('--ink')}"/><text x="${cx}" y="${cy+28}" text-anchor="middle" font-size="16" font-weight="800" fill="${css('--ink')}">${fmt(o.t)}</text>`;
-  s.innerHTML=h;
+  if(!R)return;const o=R.pairs.find(x=>x.p===sel);
+  $('meter').innerHTML=dialSVG(o.t,o.ly?o.ly.t:null,true)+`<div class="dv" style="color:${dcol(o.t)}">${esc(fmt(o.t))}</div><div class="dly">${o.ly?'Dashed needle: a year ago '+esc(fmt(o.ly.t)):''}</div>`;
 }
 function lineChart(svg,tip,series,opts){
   const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
@@ -246,7 +257,7 @@ function drawAll(){
 }
 const fromHash=()=>{const h=location.hash.slice(1).toUpperCase();if(PAIRS.some(P=>P.p===h))sel=h};
 fromHash();addEventListener('hashchange',()=>{fromHash();if(D)render()});
-const ro=new ResizeObserver(()=>drawAll());['meter','f1','f2'].forEach(id=>ro.observe($(id)));
+const ro=new ResizeObserver(()=>drawAll());['f1','f2'].forEach(id=>ro.observe($(id)));
 const mo=new MutationObserver(()=>drawAll());mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 fetch('data.json').then(r=>r.json()).then(j=>{D=j;render()}).catch(e=>{$('headline').textContent='Could not load the data';$('summary').textContent=String(e)});
 }
