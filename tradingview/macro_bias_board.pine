@@ -191,6 +191,27 @@ var openLines  = array.new<line>()
 var openLabels = array.new<label>()
 string labelZone = openClock == "GMT" ? "GMT" : "Europe/London"
 
+// Put each line on the candle that CONTAINS the open (14:30 is inside the 14:00 hourly
+// candle). Left alone, TradingView would move it to the next candle. Some brokers stamp
+// candles a minute late (08:01), so allow two minutes on anything above a 1-minute chart.
+var barTimes = array.new<int>()
+barTimes.push(time)
+int barMs = timeframe.in_seconds() * 1000
+int slack = barMs > 60000 ? 120000 : 0
+
+candleOf(int t) =>
+    int result = na
+    if t > time + barMs
+        // Still to come: count whole candles forward from the current one
+        result := time + int((t + slack - time) / barMs) * barMs
+    else
+        int i = barTimes.binary_search_leftmost(t + slack)
+        if i >= 0
+            int found = barTimes.get(i)
+            // No candle near the open means the pair was not trading then
+            result := t - found <= barMs ? found : na
+    result
+
 // Weekends, New Year and Christmas Day only. Other public holidays still get a line.
 marketClosed(int noon, string zone) =>
     int wd = dayofweek(noon, zone)
@@ -211,15 +232,21 @@ drawOpens(string name, string zone, int openHour, int openMinute, color col) =>
         int noon = today - back * 86400000
         if not marketClosed(noon, zone)
             int  t      = timestamp(zone, year(noon, zone), month(noon, zone), dayofmonth(noon, zone), openHour, openMinute)
+            int  x      = candleOf(t)
             bool future = t > now
+            bool slow   = timeframe.in_seconds() > 3600
+            // On slow charts London is named below its candle so the names do not collide
+            bool under  = slow and zone == "Europe/London"
             if not future
                 past += 1
             if past > openDays
                 break
-            openLines.push(line.new(t, close, t, close + syminfo.mintick, xloc=xloc.bar_time, extend=extend.both, color=color.new(col, future ? 0 : 35), style=future ? line.style_dashed : line.style_solid, width=future ? 2 : 1, force_overlay=true))
+            if na(x)
+                continue
+            openLines.push(line.new(x, close, x, close + syminfo.mintick, xloc=xloc.bar_time, extend=extend.both, color=color.new(col, future ? 0 : 35), style=future ? line.style_dashed : line.style_solid, width=future ? 2 : 1, force_overlay=true))
             // Slower charts have no room for every name, so only the latest open is named
-            if timeframe.in_seconds() <= 3600 or (not future and not labelled)
-                openLabels.push(label.new(t, close, name + "\n" + str.format_time(t, "HH:mm", labelZone) + (openClock == "GMT" ? " GMT" : " UK"), xloc=xloc.bar_time, yloc=future ? yloc.price : yloc.abovebar, color=color.new(col, 10), textcolor=color.white, style=label.style_label_down, size=size.small, tooltip=str.format_time(t, "EEE d MMM", labelZone), force_overlay=true))
+            if not slow or (not future and not labelled)
+                openLabels.push(label.new(x, close, name + "\n" + str.format_time(t, "HH:mm", labelZone) + (openClock == "GMT" ? " GMT" : " UK"), xloc=xloc.bar_time, yloc=future ? yloc.price : under ? yloc.belowbar : yloc.abovebar, color=color.new(col, 10), textcolor=color.white, style=under ? label.style_label_up : label.style_label_down, size=size.small, tooltip=str.format_time(t, "EEE d MMM", labelZone), force_overlay=true))
                 if not future
                     labelled := true
 
