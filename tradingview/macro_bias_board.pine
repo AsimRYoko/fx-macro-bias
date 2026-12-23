@@ -14,7 +14,7 @@
 // Use it on daily or lower timeframes. It is context, not an entry signal: in a
 // 2004-2026 backtest the total score had no edge. The rate-gap part was slightly
 // positive but unproven, and the risk-mood part lost money.
-indicator("FX Macro Bias", shorttitle="Macro Bias", overlay=false, max_lines_count=200, max_labels_count=200)
+indicator("FX Macro Bias", shorttitle="Macro Bias", overlay=false, format=format.price, precision=0, max_lines_count=200, max_labels_count=200)
 
 // ============================================================================
 // INPUTS
@@ -194,7 +194,7 @@ boardRow(int row, string base, string quote, float change, float gap, int dataTi
     put(1 + shift, row, points(rate) + (old ? "*" : ""), lift(rate), bg, tip)
     put(2 + shift, row, points(risk), useRisk ? lift(risk) : #5b6673, bg)
     put(3 + shift, row, points(total), lift(total), bg)
-    put(4 + shift, row, callText(total, base, quote, ""), lift(total), bg)
+    put(4 + shift, row, callText(total, base, quote, ""), math.abs(total) > 0.25 ? color.white : #9aa6b2, bg)
 
 if showBoard and barstate.islast
     HEAD = #1d2630
@@ -204,7 +204,7 @@ if showBoard and barstate.islast
         put(2, 0, str.tostring(gapDays) + "d change", #9aa6b2, HEAD, "How far the yield gap moved over the last " + str.tostring(gapDays) + " trading days, in percentage points")
     put(1 + shift, 0, "Rate score", #9aa6b2, HEAD, "The yield gap change turned into a score from -100 to +100. A move of " + str.tostring(gapFull) + " or more is full strength.")
     put(2 + shift, 0, "Risk mood",  #9aa6b2, HEAD, "Pushes safe currencies (JPY, CHF, USD) up when markets are frightened and down when they are calm. Zero when the mood is mixed.")
-    put(3 + shift, 0, "Total",      #9aa6b2, HEAD, useRisk ? "Rate score plus risk mood, capped at 100 either way" : "Rate score only (risk mood is switched off)")
+    put(3 + shift, 0, "Total",      #9aa6b2, HEAD, useRisk ? "Rate score plus risk mood, capped at 100 either way" : "Rate score only (risk mood is switched off)") // colours: green pushes the pair up, red pushes it down
     put(4 + shift, 0, "Macro favours", #9aa6b2, HEAD, "Within 25 of zero is Neutral, up to 75 is Slightly, beyond that is Strongly. Background only, not a buy or sell signal.")
     boardRow(1, "EUR", "USD", chgEUR, gapEUR, tEUR)
     boardRow(2, "GBP", "USD", chgGBP, gapGBP, tGBP)
