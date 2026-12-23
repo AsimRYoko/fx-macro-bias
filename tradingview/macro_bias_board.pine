@@ -4,7 +4,8 @@
 // Pane:  the macro score of the pair on your chart, day by day.
 //        Columns = rate-gap part, thin line = risk-mood part, thick line = total.
 // Board: today's score for all 7 major pairs, drawn on the price chart.
-//        Hover over a "Rates" cell to see the yield gap and the date of its data.
+//        Change its size and corner in the settings. Hover over a heading to see
+//        what it means, or over a rate score to see the date of its data.
 //
 // Every score uses the last COMPLETED daily close, so past values never change.
 // Use it on daily or lower timeframes. It is context, not an entry signal: in a
@@ -23,6 +24,8 @@ spxLen    = input.int(50,     "S&P 500 average (days)",               minval=5, 
 useRisk   = input.bool(true,  "Include risk mood in the total",                              group="2. Risk mood", tooltip="Switch off to score on the rate gap alone.")
 showBoard = input.bool(true,  "Show the 7-pair board",                                       group="3. Display")
 boardPos  = input.string("Bottom left", "Board position", options=["Top right", "Bottom right", "Top left", "Bottom left"], group="3. Display")
+boardSize = input.string("Large", "Board size", options=["Small", "Medium", "Large", "Extra large"], group="3. Display")
+showGap   = input.bool(true,  "Show the yield gap columns",                                  group="3. Display", tooltip="Switch off for a narrower board with only the scores.")
 
 // ============================================================================
 // SCORING (same rules as the dashboard)
@@ -114,12 +117,23 @@ tablePos = switch boardPos
     "Top left"     => position.top_left
     => position.bottom_left
 
-var table board = table.new(tablePos, 5, 9, bgcolor=#101418, border_color=#2a323b, border_width=1, frame_color=#2a323b, frame_width=1, force_overlay=true)
+textSize = switch boardSize
+    "Small"  => size.small
+    "Medium" => size.normal
+    "Large"  => size.large
+    => size.huge
+
+// Without the two yield gap columns, everything after "Pair" moves left by two
+int shift   = showGap ? 2 : 0
+int lastCol = 4 + shift
+
+var table board = table.new(tablePos, 7, 9, bgcolor=#101418, border_color=#2a323b, border_width=1, frame_color=#2a323b, frame_width=1, force_overlay=true)
 
 signed(float x) => na(x) ? "n/a" : str.format("{0,number,+0.00;-0.00}", x)
 
 put(int col, int row, string txt, color textCol, color bg, string tip = "") =>
-    table.cell(board, col, row, txt, text_color=textCol, bgcolor=bg, text_size=size.small, text_halign=col == 0 ? text.align_left : text.align_right, tooltip=tip)
+    // The spaces give each cell some breathing room
+    table.cell(board, col, row, " " + txt + " ", text_color=textCol, bgcolor=bg, text_size=textSize, text_halign=col == 0 ? text.align_left : text.align_right, tooltip=tip)
 
 lift(float s) => s > 0.25 ? #3fd18a : s < -0.25 ? #ff6b61 : #9aa6b2
 
@@ -130,21 +144,27 @@ boardRow(int row, string base, string quote, float change, float gap, int dataTi
     float  total = totalScore(rate, risk)
     // More than a week old: mark with * so an old yield is never mistaken for today's
     bool   old   = not na(dataTime) and timenow - dataTime > 7 * 86400000
-    string tip   = na(gap) ? "No yield data for this pair" : "Yield gap " + signed(gap) + "%, change " + signed(change) + " over " + str.tostring(gapDays) + " days. Data to " + str.format_time(dataTime, "d MMM yyyy", "UTC") + (old ? " (over a week old)" : "")
+    string tip   = na(gap) ? "No yield data for this pair" : "Yield gap " + signed(gap) + "%, change " + signed(change) + " over " + str.tostring(gapDays) + " trading days. Data to " + str.format_time(dataTime, "d MMM yyyy", "UTC") + (old ? " (over a week old)" : "")
     color  bg    = pair == chartPair ? #2b3a4d : #101418
     put(0, row, pair, color.white, bg)
-    put(1, row, signed(rate) + (old ? "*" : ""), lift(rate), bg, tip)
-    put(2, row, signed(risk), useRisk ? lift(risk) : #5b6673, bg)
-    put(3, row, signed(total), lift(total), bg)
-    put(4, row, callText(total), lift(total), bg)
+    if showGap
+        put(1, row, na(gap) ? "n/a" : signed(gap) + "%", #c9d2dc, bg, tip)
+        put(2, row, signed(change), #c9d2dc, bg, tip)
+    put(1 + shift, row, signed(rate) + (old ? "*" : ""), lift(rate), bg, tip)
+    put(2 + shift, row, signed(risk), useRisk ? lift(risk) : #5b6673, bg)
+    put(3 + shift, row, signed(total), lift(total), bg)
+    put(4 + shift, row, callText(total), lift(total), bg)
 
 if showBoard and barstate.islast
     HEAD = #1d2630
     put(0, 0, "Pair",  #9aa6b2, HEAD)
-    put(1, 0, "Rates", #9aa6b2, HEAD, "Change in the yield gap between the two countries, from -1 to +1")
-    put(2, 0, "Risk",  #9aa6b2, HEAD, "Risk-on or risk-off mood from VIX and the S&P 500")
-    put(3, 0, "Total", #9aa6b2, HEAD)
-    put(4, 0, "Bias",  #9aa6b2, HEAD)
+    if showGap
+        put(1, 0, "Yield gap", #9aa6b2, HEAD, "First currency's government bond yield minus the second's. A rising gap favours the first currency.")
+        put(2, 0, str.tostring(gapDays) + "d change", #9aa6b2, HEAD, "How far the yield gap moved over the last " + str.tostring(gapDays) + " trading days, in percentage points")
+    put(1 + shift, 0, "Rate score", #9aa6b2, HEAD, "The yield gap change turned into a score from -1 to +1. A move of " + str.tostring(gapFull) + " or more is full strength.")
+    put(2 + shift, 0, "Risk mood",  #9aa6b2, HEAD, "Pushes safe currencies (JPY, CHF, USD) up when markets are frightened and down when they are calm. Zero when the mood is mixed.")
+    put(3 + shift, 0, "Total",      #9aa6b2, HEAD, useRisk ? "Rate score plus risk mood" : "Rate score only (risk mood is switched off)")
+    put(4 + shift, 0, "Bias",       #9aa6b2, HEAD, "Total within 0.25 of zero is Neutral, up to 0.75 is Lean, beyond that is full Long or Short")
     boardRow(1, "EUR", "USD", chgEUR, gapEUR, tEUR)
     boardRow(2, "GBP", "USD", chgGBP, gapGBP, tGBP)
     boardRow(3, "USD", "JPY", chgJPY, gapJPY, tJPY)
@@ -155,4 +175,4 @@ if showBoard and barstate.islast
     string moodText = mood == 1 ? "Risk-on" : mood == -1 ? "Risk-off" : "Mixed mood"
     string foot = timeframe.in_seconds() > 86400 ? "Switch to a daily or lower timeframe" : moodText + ", VIX " + str.tostring(vix, "0.0") + ", S&P " + (spx > spxAvg ? "above " : "below ") + str.tostring(spxLen) + "-day avg"
     put(0, 8, foot, #9aa6b2, HEAD, "VIX data to " + str.format_time(vixTime, "d MMM yyyy", "UTC"))
-    table.merge_cells(board, 0, 8, 4, 8)
+    table.merge_cells(board, 0, 8, lastCol, 8)
