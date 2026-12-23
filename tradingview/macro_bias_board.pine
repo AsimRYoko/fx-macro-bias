@@ -6,12 +6,14 @@
 // Board: today's score for all 7 major pairs, drawn on the price chart.
 //        Change its size and corner in the settings. Hover over a heading to see
 //        what it means, or over a rate score to see the date of its data.
+// Lines: vertical lines on the price chart at each stock market's open. They follow
+//        the exchange's own clock, so summer time is handled. 4-hour charts and lower.
 //
 // Every score uses the last COMPLETED daily close, so past values never change.
 // Use it on daily or lower timeframes. It is context, not an entry signal: in a
 // 2004-2026 backtest the total score had no edge. The rate-gap part was slightly
 // positive but unproven, and the risk-mood part lost money.
-indicator("FX Macro Bias", shorttitle="Macro Bias", overlay=false)
+indicator("FX Macro Bias", shorttitle="Macro Bias", overlay=false, max_lines_count=200, max_labels_count=200)
 
 // ============================================================================
 // INPUTS
@@ -26,6 +28,11 @@ showBoard = input.bool(true,  "Show the 7-pair board",                          
 boardPos  = input.string("Bottom left", "Board position", options=["Top right", "Bottom right", "Top left", "Bottom left"], group="3. Display")
 boardSize = input.string("Large", "Board size", options=["Small", "Medium", "Large", "Extra large"], group="3. Display")
 showGap   = input.bool(true,  "Show the yield gap columns",                                  group="3. Display", tooltip="Switch off for a narrower board with only the scores.")
+showUS     = input.bool(true, "Nasdaq and S&P 500 (New York, 09:30 local)",   group="4. Market opens")
+showLondon = input.bool(true, "London and Frankfurt (08:00 and 09:00 local)", group="4. Market opens", tooltip="These two open at the same moment all year, so they share one line.")
+showTokyo  = input.bool(true, "Tokyo (09:00 local)",                          group="4. Market opens")
+openDays   = input.int(5, "Trading days to show", minval=1, maxval=30,         group="4. Market opens")
+openClock  = input.string("GMT", "Show times in", options=["GMT", "UK clock"], group="4. Market opens", tooltip="The same in winter. In summer the UK clock is one hour ahead of GMT.")
 
 // ============================================================================
 // SCORING (same rules as the dashboard)
@@ -176,3 +183,54 @@ if showBoard and barstate.islast
     string foot = timeframe.in_seconds() > 86400 ? "Switch to a daily or lower timeframe" : moodText + ", VIX " + str.tostring(vix, "0.0") + ", S&P " + (spx > spxAvg ? "above " : "below ") + str.tostring(spxLen) + "-day avg"
     put(0, 8, foot, #9aa6b2, HEAD, "VIX data to " + str.format_time(vixTime, "d MMM yyyy", "UTC"))
     table.merge_cells(board, 0, 8, lastCol, 8)
+
+// ============================================================================
+// MARKET OPENS
+// ============================================================================
+var openLines  = array.new<line>()
+var openLabels = array.new<label>()
+string labelZone = openClock == "GMT" ? "GMT" : "Europe/London"
+
+// Weekends, New Year and Christmas Day only. Other public holidays still get a line.
+marketClosed(int noon, string zone) =>
+    int wd = dayofweek(noon, zone)
+    int mo = month(noon, zone)
+    int dy = dayofmonth(noon, zone)
+    bool newYear   = mo == 1 and dy == 1
+    bool christmas = mo == 12 and dy == 25 and zone != "Asia/Tokyo"
+    bool tokyoBreak = zone == "Asia/Tokyo" and (mo == 12 and dy == 31 or mo == 1 and dy <= 3)
+    wd == dayofweek.saturday or wd == dayofweek.sunday or newYear or christmas or tokyoBreak
+
+drawOpens(string name, string zone, int openHour, int openMinute, color col) =>
+    int now   = math.min(timenow, nz(time_close, timenow))
+    int today = timestamp(zone, year(now, zone), month(now, zone), dayofmonth(now, zone), 12, 0)
+    int past  = 0
+    bool labelled = false
+    // Start with tomorrow, so the next open is already on the chart, then walk back
+    for back = -1 to openDays * 2 + 10
+        int noon = today - back * 86400000
+        if not marketClosed(noon, zone)
+            int  t      = timestamp(zone, year(noon, zone), month(noon, zone), dayofmonth(noon, zone), openHour, openMinute)
+            bool future = t > now
+            if not future
+                past += 1
+            if past > openDays
+                break
+            openLines.push(line.new(t, close, t, close + syminfo.mintick, xloc=xloc.bar_time, extend=extend.both, color=color.new(col, future ? 0 : 35), style=future ? line.style_dashed : line.style_solid, width=future ? 2 : 1, force_overlay=true))
+            // Slower charts have no room for every name, so only the latest open is named
+            if timeframe.in_seconds() <= 3600 or (not future and not labelled)
+                openLabels.push(label.new(t, close, name + "\n" + str.format_time(t, "HH:mm", labelZone) + (openClock == "GMT" ? " GMT" : " UK"), xloc=xloc.bar_time, yloc=future ? yloc.price : yloc.abovebar, color=color.new(col, 10), textcolor=color.white, style=label.style_label_down, size=size.small, tooltip=str.format_time(t, "EEE d MMM", labelZone), force_overlay=true))
+                if not future
+                    labelled := true
+
+if barstate.islast and timeframe.in_seconds() <= 14400
+    while openLines.size() > 0
+        openLines.pop().delete()
+    while openLabels.size() > 0
+        openLabels.pop().delete()
+    if showTokyo
+        drawOpens("Tokyo", "Asia/Tokyo", 9, 0, #8e44ad)
+    if showLondon
+        drawOpens("London + Frankfurt", "Europe/London", 8, 0, #2350c8)
+    if showUS
+        drawOpens("Nasdaq + S&P 500", "America/New_York", 9, 30, #d9730d)
