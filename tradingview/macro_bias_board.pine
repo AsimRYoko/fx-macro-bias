@@ -1,8 +1,9 @@
 //@version=6
 // FX Macro Bias (TradingView version of the macro bias dashboard)
 //
-// Pane:  the macro score of the pair on your chart, day by day.
-//        Columns = rate-gap part, thin line = risk-mood part, thick line = total.
+// Pane:  which currency of the pair on your chart the macro picture favours, day by
+//        day, from -100 to +100. Bars up favour the first currency, bars down the
+//        second. The two parts behind the score can be switched on in the settings.
 // Board: today's score for all 7 major pairs, drawn on the price chart.
 //        Change its size and corner in the settings. Hover over a heading to see
 //        what it means, or over a rate score to see the date of its data.
@@ -18,21 +19,22 @@ indicator("FX Macro Bias", shorttitle="Macro Bias", overlay=false, max_lines_cou
 // ============================================================================
 // INPUTS
 // ============================================================================
-gapDays   = input.int(20,     "Yield gap change over (days)",         minval=5, maxval=250,  group="1. Rate gap")
-gapFull   = input.float(0.25, "Gap change that counts as full score", minval=0.05, step=0.05, group="1. Rate gap", tooltip="In percentage points. 0.25 means a quarter-point move scores 1.")
-vixHigh   = input.float(20.0, "Stressed when VIX is above",           step=0.5,              group="2. Risk mood")
-vixLow    = input.float(18.0, "Calm when VIX is below",               step=0.5,              group="2. Risk mood")
-spxLen    = input.int(50,     "S&P 500 average (days)",               minval=5, maxval=250,  group="2. Risk mood")
-useRisk   = input.bool(true,  "Include risk mood in the total",                              group="2. Risk mood", tooltip="Switch off to score on the rate gap alone.")
-showBoard = input.bool(true,  "Show the 7-pair board",                                       group="3. Display")
-boardPos  = input.string("Bottom left", "Board position", options=["Top right", "Bottom right", "Top left", "Bottom left"], group="3. Display")
-boardSize = input.string("Large", "Board size", options=["Small", "Medium", "Large", "Extra large"], group="3. Display")
-showGap   = input.bool(true,  "Show the yield gap columns",                                  group="3. Display", tooltip="Switch off for a narrower board with only the scores.")
-showUS     = input.bool(true, "Nasdaq and S&P 500 (New York, 09:30 local)",   group="4. Market opens")
-showLondon = input.bool(true, "London and Frankfurt (08:00 and 09:00 local)", group="4. Market opens", tooltip="These two open at the same moment all year, so they share one line.")
-showTokyo  = input.bool(true, "Tokyo (09:00 local)",                          group="4. Market opens")
-openDays   = input.int(5, "Trading days to show", minval=1, maxval=30,         group="4. Market opens")
-openClock  = input.string("GMT", "Show times in", options=["GMT", "UK clock"], group="4. Market opens", tooltip="The same in winter. In summer the UK clock is one hour ahead of GMT.")
+gapDays   = input.int(20,     "Yield gap change over (days)",         minval=5, maxval=250,  group="1. Rate gap", display=display.none)
+gapFull   = input.float(0.25, "Gap change that counts as full score", minval=0.05, step=0.05, group="1. Rate gap", tooltip="In percentage points. 0.25 means a quarter-point move scores 1.", display=display.none)
+vixHigh   = input.float(20.0, "Stressed when VIX is above",           step=0.5,              group="2. Risk mood", display=display.none)
+vixLow    = input.float(18.0, "Calm when VIX is below",               step=0.5,              group="2. Risk mood", display=display.none)
+spxLen    = input.int(50,     "S&P 500 average (days)",               minval=5, maxval=250,  group="2. Risk mood", display=display.none)
+useRisk   = input.bool(true,  "Include risk mood in the total",                              group="2. Risk mood", tooltip="Switch off to score on the rate gap alone.", display=display.none)
+showBoard = input.bool(true,  "Show the 7-pair board",                                       group="3. Display", display=display.none)
+boardPos  = input.string("Bottom left", "Board position", options=["Top right", "Bottom right", "Top left", "Bottom left"], group="3. Display", display=display.none)
+boardSize = input.string("Large", "Board size", options=["Small", "Medium", "Large", "Extra large"], group="3. Display", display=display.none)
+showGap   = input.bool(true,  "Show the yield gap columns",                                  group="3. Display", tooltip="Switch off for a narrower board with only the scores.", display=display.none)
+showParts = input.bool(false, "Show the two parts of the score as lines",                    group="3. Display", tooltip="Blue is the rate gap part, orange is the risk mood part.", display=display.none)
+showUS     = input.bool(true, "Nasdaq and S&P 500 (New York, 09:30 local)",   group="4. Market opens", display=display.none)
+showLondon = input.bool(true, "London and Frankfurt (08:00 and 09:00 local)", group="4. Market opens", tooltip="These two open at the same moment all year, so they share one line.", display=display.none)
+showTokyo  = input.bool(true, "Tokyo (09:00 local)",                          group="4. Market opens", display=display.none)
+openDays   = input.int(5, "Trading days to show", minval=1, maxval=30,         group="4. Market opens", display=display.none)
+openClock  = input.string("GMT", "Show times in", options=["GMT", "UK clock"], group="4. Market opens", tooltip="The same in winter. In summer the UK clock is one hour ahead of GMT.", display=display.none)
 
 // ============================================================================
 // SCORING (same rules as the dashboard)
@@ -64,9 +66,15 @@ riskScore(string base, string quote) => clamp(-(haven(base) - haven(quote)) * mo
 // A missing yield gap stays "n/a" in the board and adds nothing to the total
 totalScore(float rate, float risk) => nz(rate) + (useRisk ? risk : 0.0)
 
-callText(float s) =>
-    float a = math.abs(s)
-    a <= 0.25 ? "Neutral" : a <= 0.75 ? (s > 0 ? "Lean long" : "Lean short") : (s > 0 ? "Long" : "Short")
+// Scores are shown from -100 to +100. The total can go past 1 when both parts agree,
+// so it is capped there.
+toHundred(float s) => clamp(s, -1.0, 1.0) * 100
+
+// Names the favoured currency, so it never reads like a buy or sell instruction
+callText(float s, string base, string quote, string link) =>
+    float  a = math.abs(s)
+    string c = s > 0 ? base : quote
+    a <= 0.25 ? "Neutral" : (a <= 0.75 ? "Slightly " : "Strongly ") + link + c
 
 [chgEUR, gapEUR, tEUR] = gapData("TVC:DE02Y", "TVC:US02Y")
 [chgGBP, gapGBP, tGBP] = gapData("TVC:GB05Y", "TVC:US05Y") // 5-year, as on the dashboard
@@ -97,23 +105,40 @@ float myTotal = known ? totalScore(myRate, myRisk) : na
 GREEN = #11804a
 RED   = #c7362f
 GREY  = #6b7684
-scoreColor(float s) => s > 0.25 ? GREEN : s < -0.25 ? RED : GREY
 
-plot(myRate,  "Rate gap part",  color=color.new(scoreColor(myRate), 55), style=plot.style_columns)
-plot(myRisk,  "Risk mood part", color=color.new(#e08a00, 0), linewidth=1)
-plot(myTotal, "Total",          color=scoreColor(myTotal), linewidth=3)
-hline(0.75,  "Full long",  color=color.new(GREEN, 50), linestyle=hline.style_dotted)
-hline(0.25,  "Lean long",  color=color.new(GREY, 50),  linestyle=hline.style_dotted)
-hline(-0.25, "Lean short", color=color.new(GREY, 50),  linestyle=hline.style_dotted)
-hline(-0.75, "Full short", color=color.new(RED, 50),   linestyle=hline.style_dotted)
+// One set of bars: strong colour when strong, pale when slight, grey when neutral
+barColor(float s) => s > 0.75 ? GREEN : s > 0.25 ? color.new(GREEN, 50) : s < -0.75 ? RED : s < -0.25 ? color.new(RED, 50) : color.new(GREY, 50)
+
+plot(toHundred(myTotal), "Score", color=barColor(myTotal), style=plot.style_columns, format=format.price, precision=0)
+plot(showParts ? toHundred(myRate) : na, "Rate gap part",  color=#2350c8, linewidth=2, precision=0)
+plot(showParts ? toHundred(myRisk) : na, "Risk mood part", color=#e08a00, linewidth=2, precision=0)
+// Invisible: keeps the scale at the same height on every pair
+plot(known ? 110 : na,  "Scale top",    color=color.new(GREY, 100), display=display.pane, editable=false)
+plot(known ? -110 : na, "Scale bottom", color=color.new(GREY, 100), display=display.pane, editable=false)
+hline(0, "Middle", color=GREY, linestyle=hline.style_solid)
+neutralTop    = hline(25,  "Neutral zone top",    color=color.new(GREY, 60), linestyle=hline.style_dotted)
+neutralBottom = hline(-25, "Neutral zone bottom", color=color.new(GREY, 60), linestyle=hline.style_dotted)
+fill(neutralTop, neutralBottom, color=color.new(GREY, 90), title="Neutral zone")
+
+// Zone names down the left edge. The row heights match the -110 to +110 scale.
+var table zones = table.new(position.middle_left, 1, 3)
+var table nowBox = table.new(position.top_right, 1, 1)
+if barstate.islast
+    if known
+        zones.cell(0, 0, "  ▲ Favours " + syminfo.basecurrency, height=38, text_color=GREEN, text_size=size.large, text_halign=text.align_left)
+        zones.cell(0, 1, "  Neutral", height=22, text_color=GREY, text_size=size.normal, text_halign=text.align_left)
+        zones.cell(0, 2, "  ▼ Favours " + syminfo.currency, height=38, text_color=RED, text_size=size.large, text_halign=text.align_left)
+        nowBox.cell(0, 0, " Now: " + callText(myTotal, syminfo.basecurrency, syminfo.currency, "favours ") + " (" + str.tostring(toHundred(myTotal), "0") + ") ", bgcolor=myTotal > 0.25 ? GREEN : myTotal < -0.25 ? RED : GREY, text_color=color.white, text_size=size.large, tooltip="Score from -100 to +100. Background only, not a buy or sell signal.")
+    else
+        zones.cell(0, 1, "  Macro Bias covers the 7 major dollar pairs. Open one of them to see its score.", text_color=GREY, text_size=size.normal)
 
 // ============================================================================
 // ALERTS
 // ============================================================================
 int side = myTotal > 0.25 ? 1 : myTotal < -0.25 ? -1 : 0
-alertcondition(known and side != side[1] and side == 1,  "Macro bias turns long",    "{{ticker}}: macro bias turned long")
-alertcondition(known and side != side[1] and side == -1, "Macro bias turns short",   "{{ticker}}: macro bias turned short")
-alertcondition(known and side != side[1] and side == 0,  "Macro bias turns neutral", "{{ticker}}: macro bias turned neutral")
+alertcondition(known and side != side[1] and side == 1,  "Macro turns to the first currency",  "{{ticker}}: macro now favours the first currency in the pair")
+alertcondition(known and side != side[1] and side == -1, "Macro turns to the second currency", "{{ticker}}: macro now favours the second currency in the pair")
+alertcondition(known and side != side[1] and side == 0,  "Macro turns neutral",                "{{ticker}}: macro is now neutral")
 
 // ============================================================================
 // BOARD
@@ -138,6 +163,9 @@ var table board = table.new(tablePos, 7, 9, bgcolor=#101418, border_color=#2a323
 
 signed(float x) => na(x) ? "n/a" : str.format("{0,number,+0.00;-0.00}", x)
 
+// Whole-number score from -100 to +100
+points(float x) => na(x) ? "n/a" : math.round(toHundred(x)) == 0 ? "0" : str.format("{0,number,+0;-0}", toHundred(x))
+
 put(int col, int row, string txt, color textCol, color bg, string tip = "") =>
     // The spaces give each cell some breathing room
     table.cell(board, col, row, " " + txt + " ", text_color=textCol, bgcolor=bg, text_size=textSize, text_halign=col == 0 ? text.align_left : text.align_right, tooltip=tip)
@@ -157,10 +185,10 @@ boardRow(int row, string base, string quote, float change, float gap, int dataTi
     if showGap
         put(1, row, na(gap) ? "n/a" : signed(gap) + "%", #c9d2dc, bg, tip)
         put(2, row, signed(change), #c9d2dc, bg, tip)
-    put(1 + shift, row, signed(rate) + (old ? "*" : ""), lift(rate), bg, tip)
-    put(2 + shift, row, signed(risk), useRisk ? lift(risk) : #5b6673, bg)
-    put(3 + shift, row, signed(total), lift(total), bg)
-    put(4 + shift, row, callText(total), lift(total), bg)
+    put(1 + shift, row, points(rate) + (old ? "*" : ""), lift(rate), bg, tip)
+    put(2 + shift, row, points(risk), useRisk ? lift(risk) : #5b6673, bg)
+    put(3 + shift, row, points(total), lift(total), bg)
+    put(4 + shift, row, callText(total, base, quote, ""), lift(total), bg)
 
 if showBoard and barstate.islast
     HEAD = #1d2630
@@ -168,10 +196,10 @@ if showBoard and barstate.islast
     if showGap
         put(1, 0, "Yield gap", #9aa6b2, HEAD, "First currency's government bond yield minus the second's. A rising gap favours the first currency.")
         put(2, 0, str.tostring(gapDays) + "d change", #9aa6b2, HEAD, "How far the yield gap moved over the last " + str.tostring(gapDays) + " trading days, in percentage points")
-    put(1 + shift, 0, "Rate score", #9aa6b2, HEAD, "The yield gap change turned into a score from -1 to +1. A move of " + str.tostring(gapFull) + " or more is full strength.")
+    put(1 + shift, 0, "Rate score", #9aa6b2, HEAD, "The yield gap change turned into a score from -100 to +100. A move of " + str.tostring(gapFull) + " or more is full strength.")
     put(2 + shift, 0, "Risk mood",  #9aa6b2, HEAD, "Pushes safe currencies (JPY, CHF, USD) up when markets are frightened and down when they are calm. Zero when the mood is mixed.")
-    put(3 + shift, 0, "Total",      #9aa6b2, HEAD, useRisk ? "Rate score plus risk mood" : "Rate score only (risk mood is switched off)")
-    put(4 + shift, 0, "Bias",       #9aa6b2, HEAD, "Total within 0.25 of zero is Neutral, up to 0.75 is Lean, beyond that is full Long or Short")
+    put(3 + shift, 0, "Total",      #9aa6b2, HEAD, useRisk ? "Rate score plus risk mood, capped at 100 either way" : "Rate score only (risk mood is switched off)")
+    put(4 + shift, 0, "Macro favours", #9aa6b2, HEAD, "Within 25 of zero is Neutral, up to 75 is Slightly, beyond that is Strongly. Background only, not a buy or sell signal.")
     boardRow(1, "EUR", "USD", chgEUR, gapEUR, tEUR)
     boardRow(2, "GBP", "USD", chgGBP, gapGBP, tGBP)
     boardRow(3, "USD", "JPY", chgJPY, gapJPY, tJPY)
