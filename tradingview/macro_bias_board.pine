@@ -22,7 +22,7 @@ vixLow    = input.float(18.0, "Calm when VIX is below",               step=0.5, 
 spxLen    = input.int(50,     "S&P 500 average (days)",               minval=5, maxval=250,  group="2. Risk mood")
 useRisk   = input.bool(true,  "Include risk mood in the total",                              group="2. Risk mood", tooltip="Switch off to score on the rate gap alone.")
 showBoard = input.bool(true,  "Show the 7-pair board",                                       group="3. Display")
-boardPos  = input.string("Top right", "Board position", options=["Top right", "Bottom right", "Top left", "Bottom left"], group="3. Display")
+boardPos  = input.string("Bottom left", "Board position", options=["Top right", "Bottom right", "Top left", "Bottom left"], group="3. Display")
 
 // ============================================================================
 // SCORING (same rules as the dashboard)
