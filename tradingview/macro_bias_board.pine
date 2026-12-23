@@ -1,0 +1,158 @@
+//@version=6
+// FX Macro Bias (TradingView version of the macro bias dashboard)
+//
+// Pane:  the macro score of the pair on your chart, day by day.
+//        Columns = rate-gap part, thin line = risk-mood part, thick line = total.
+// Board: today's score for all 7 major pairs, drawn on the price chart.
+//        Hover over a "Rates" cell to see the yield gap and the date of its data.
+//
+// Every score uses the last COMPLETED daily close, so past values never change.
+// Use it on daily or lower timeframes. It is context, not an entry signal: in a
+// 2004-2026 backtest the total score had no edge. The rate-gap part was slightly
+// positive but unproven, and the risk-mood part lost money.
+indicator("FX Macro Bias", shorttitle="Macro Bias", overlay=false)
+
+// ============================================================================
+// INPUTS
+// ============================================================================
+gapDays   = input.int(20,     "Yield gap change over (days)",         minval=5, maxval=250,  group="1. Rate gap")
+gapFull   = input.float(0.25, "Gap change that counts as full score", minval=0.05, step=0.05, group="1. Rate gap", tooltip="In percentage points. 0.25 means a quarter-point move scores 1.")
+vixHigh   = input.float(20.0, "Stressed when VIX is above",           step=0.5,              group="2. Risk mood")
+vixLow    = input.float(18.0, "Calm when VIX is below",               step=0.5,              group="2. Risk mood")
+spxLen    = input.int(50,     "S&P 500 average (days)",               minval=5, maxval=250,  group="2. Risk mood")
+useRisk   = input.bool(true,  "Include risk mood in the total",                              group="2. Risk mood", tooltip="Switch off to score on the rate gap alone.")
+showBoard = input.bool(true,  "Show the 7-pair board",                                       group="3. Display")
+boardPos  = input.string("Top right", "Board position", options=["Top right", "Bottom right", "Top left", "Bottom left"], group="3. Display")
+
+// ============================================================================
+// SCORING (same rules as the dashboard)
+// ============================================================================
+clamp(float x, float lo, float hi) => math.max(lo, math.min(hi, x))
+
+// Yield gap = base yield minus quote yield, as a TradingView spread symbol.
+// [1] with lookahead_on returns the last completed day, which does not repaint.
+gapData(string baseYield, string quoteYield) =>
+    request.security(baseYield + "-" + quoteYield, "D", [close[1] - close[1 + gapDays], close[1], time_close[1]], lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+
+// How strongly each currency gains when markets are frightened
+haven(string ccy) =>
+    switch ccy
+        "JPY" => 0.75
+        "CHF" => 0.60
+        "USD" => 0.50
+        "EUR" => 0.0
+        "GBP" => -0.25
+        "CAD" => -0.25
+        => -0.75 // AUD, NZD
+
+[vix, vixTime] = request.security("TVC:VIX", "D", [close[1], time_close[1]], lookahead=barmerge.lookahead_on)
+[spx, spxAvg]  = request.security("SP:SPX", "D", [close[1], ta.sma(close, spxLen)[1]], lookahead=barmerge.lookahead_on)
+int mood = vix > vixHigh and spx < spxAvg ? -1 : vix < vixLow and spx > spxAvg ? 1 : 0
+
+rateScore(float change) => clamp(change / gapFull, -1.0, 1.0)
+riskScore(string base, string quote) => clamp(-(haven(base) - haven(quote)) * mood, -0.75, 0.75)
+// A missing yield gap stays "n/a" in the board and adds nothing to the total
+totalScore(float rate, float risk) => nz(rate) + (useRisk ? risk : 0.0)
+
+callText(float s) =>
+    float a = math.abs(s)
+    a <= 0.25 ? "Neutral" : a <= 0.75 ? (s > 0 ? "Lean long" : "Lean short") : (s > 0 ? "Long" : "Short")
+
+[chgEUR, gapEUR, tEUR] = gapData("TVC:DE02Y", "TVC:US02Y")
+[chgGBP, gapGBP, tGBP] = gapData("TVC:GB05Y", "TVC:US05Y") // 5-year, as on the dashboard
+[chgJPY, gapJPY, tJPY] = gapData("TVC:US02Y", "TVC:JP02Y")
+[chgCHF, gapCHF, tCHF] = gapData("TVC:US02Y", "TVC:CH02Y")
+[chgAUD, gapAUD, tAUD] = gapData("TVC:AU02Y", "TVC:US02Y")
+[chgCAD, gapCAD, tCAD] = gapData("TVC:US02Y", "TVC:CA02Y")
+[chgNZD, gapNZD, tNZD] = gapData("TVC:NZ02Y", "TVC:US02Y") // the dashboard has no NZ yields
+
+// ============================================================================
+// THE PAIR ON THIS CHART
+// ============================================================================
+string chartPair = syminfo.basecurrency + syminfo.currency
+[myChg, known] = switch chartPair
+    "EURUSD" => [chgEUR, true]
+    "GBPUSD" => [chgGBP, true]
+    "USDJPY" => [chgJPY, true]
+    "USDCHF" => [chgCHF, true]
+    "AUDUSD" => [chgAUD, true]
+    "USDCAD" => [chgCAD, true]
+    "NZDUSD" => [chgNZD, true]
+    => [float(na), false]
+
+float myRate  = known ? rateScore(myChg) : na
+float myRisk  = known ? riskScore(syminfo.basecurrency, syminfo.currency) : na
+float myTotal = known ? totalScore(myRate, myRisk) : na
+
+GREEN = #11804a
+RED   = #c7362f
+GREY  = #6b7684
+scoreColor(float s) => s > 0.25 ? GREEN : s < -0.25 ? RED : GREY
+
+plot(myRate,  "Rate gap part",  color=color.new(scoreColor(myRate), 55), style=plot.style_columns)
+plot(myRisk,  "Risk mood part", color=color.new(#e08a00, 0), linewidth=1)
+plot(myTotal, "Total",          color=scoreColor(myTotal), linewidth=3)
+hline(0.75,  "Full long",  color=color.new(GREEN, 50), linestyle=hline.style_dotted)
+hline(0.25,  "Lean long",  color=color.new(GREY, 50),  linestyle=hline.style_dotted)
+hline(-0.25, "Lean short", color=color.new(GREY, 50),  linestyle=hline.style_dotted)
+hline(-0.75, "Full short", color=color.new(RED, 50),   linestyle=hline.style_dotted)
+
+// ============================================================================
+// ALERTS
+// ============================================================================
+int side = myTotal > 0.25 ? 1 : myTotal < -0.25 ? -1 : 0
+alertcondition(known and side != side[1] and side == 1,  "Macro bias turns long",    "{{ticker}}: macro bias turned long")
+alertcondition(known and side != side[1] and side == -1, "Macro bias turns short",   "{{ticker}}: macro bias turned short")
+alertcondition(known and side != side[1] and side == 0,  "Macro bias turns neutral", "{{ticker}}: macro bias turned neutral")
+
+// ============================================================================
+// BOARD
+// ============================================================================
+tablePos = switch boardPos
+    "Top right"    => position.top_right
+    "Bottom right" => position.bottom_right
+    "Top left"     => position.top_left
+    => position.bottom_left
+
+var table board = table.new(tablePos, 5, 9, bgcolor=#101418, border_color=#2a323b, border_width=1, frame_color=#2a323b, frame_width=1, force_overlay=true)
+
+signed(float x) => na(x) ? "n/a" : str.format("{0,number,+0.00;-0.00}", x)
+
+put(int col, int row, string txt, color textCol, color bg, string tip = "") =>
+    table.cell(board, col, row, txt, text_color=textCol, bgcolor=bg, text_size=size.small, text_halign=col == 0 ? text.align_left : text.align_right, tooltip=tip)
+
+lift(float s) => s > 0.25 ? #3fd18a : s < -0.25 ? #ff6b61 : #9aa6b2
+
+boardRow(int row, string base, string quote, float change, float gap, int dataTime) =>
+    string pair  = base + quote
+    float  rate  = rateScore(change)
+    float  risk  = riskScore(base, quote)
+    float  total = totalScore(rate, risk)
+    // More than a week old: mark with * so an old yield is never mistaken for today's
+    bool   old   = not na(dataTime) and timenow - dataTime > 7 * 86400000
+    string tip   = na(gap) ? "No yield data for this pair" : "Yield gap " + signed(gap) + "%, change " + signed(change) + " over " + str.tostring(gapDays) + " days. Data to " + str.format_time(dataTime, "d MMM yyyy", "UTC") + (old ? " (over a week old)" : "")
+    color  bg    = pair == chartPair ? #2b3a4d : #101418
+    put(0, row, pair, color.white, bg)
+    put(1, row, signed(rate) + (old ? "*" : ""), lift(rate), bg, tip)
+    put(2, row, signed(risk), useRisk ? lift(risk) : #5b6673, bg)
+    put(3, row, signed(total), lift(total), bg)
+    put(4, row, callText(total), lift(total), bg)
+
+if showBoard and barstate.islast
+    HEAD = #1d2630
+    put(0, 0, "Pair",  #9aa6b2, HEAD)
+    put(1, 0, "Rates", #9aa6b2, HEAD, "Change in the yield gap between the two countries, from -1 to +1")
+    put(2, 0, "Risk",  #9aa6b2, HEAD, "Risk-on or risk-off mood from VIX and the S&P 500")
+    put(3, 0, "Total", #9aa6b2, HEAD)
+    put(4, 0, "Bias",  #9aa6b2, HEAD)
+    boardRow(1, "EUR", "USD", chgEUR, gapEUR, tEUR)
+    boardRow(2, "GBP", "USD", chgGBP, gapGBP, tGBP)
+    boardRow(3, "USD", "JPY", chgJPY, gapJPY, tJPY)
+    boardRow(4, "USD", "CHF", chgCHF, gapCHF, tCHF)
+    boardRow(5, "AUD", "USD", chgAUD, gapAUD, tAUD)
+    boardRow(6, "USD", "CAD", chgCAD, gapCAD, tCAD)
+    boardRow(7, "NZD", "USD", chgNZD, gapNZD, tNZD)
+    string moodText = mood == 1 ? "Risk-on" : mood == -1 ? "Risk-off" : "Mixed mood"
+    string foot = timeframe.in_seconds() > 86400 ? "Switch to a daily or lower timeframe" : moodText + ", VIX " + str.tostring(vix, "0.0") + ", S&P " + (spx > spxAvg ? "above " : "below ") + str.tostring(spxLen) + "-day avg"
+    put(0, 8, foot, #9aa6b2, HEAD, "VIX data to " + str.format_time(vixTime, "d MMM yyyy", "UTC"))
+    table.merge_cells(board, 0, 8, 4, 8)
