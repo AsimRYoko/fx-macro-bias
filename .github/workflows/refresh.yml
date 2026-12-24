@@ -38,6 +38,10 @@ jobs:
         id: log
         continue-on-error: true # the dashboard still updates; the last step reports the failure
         run: python scripts/signal_log.py
+      - name: Update six-pair log
+        id: pairs
+        continue-on-error: true
+        run: python scripts/pairs_log.py
       - name: Save data history
         run: |
           git config user.name "github-actions[bot]"
@@ -52,5 +56,5 @@ jobs:
       - id: deploy
         uses: actions/deploy-pages@v4
       - name: Report a signal log failure
-        if: steps.log.outcome == 'failure'
-        run: echo "::error::the signal log did not update" && exit 1
+        if: steps.log.outcome == 'failure' || steps.pairs.outcome == 'failure'
+        run: echo "::error::a signal log did not update" && exit 1
