@@ -1,0 +1,257 @@
+{
+ "All years": {
+  "Widening gap + S&P rally: short": {
+   "trades": 269,
+   "avg": 11.862453531598502,
+   "win": 0.5226765799256505,
+   "beats": 0.975,
+   "beats_best_of_tries": 0.7993
+  },
+  "Widening gap, no S&P rally: short": {
+   "trades": 153,
+   "avg": 14.266318537859027,
+   "win": 0.5326370757180157,
+   "beats": 0.9257,
+   "beats_best_of_tries": 0.8852
+  },
+  "Gap wider than usual + S&P rally: short": {
+   "trades": 448,
+   "avg": 1.3401785714285617,
+   "win": 0.4982142857142857,
+   "beats": 0.7102,
+   "beats_best_of_tries": 0.037
+  },
+  "Gap wider than usual, no S&P rally: short": {
+   "trades": 275,
+   "avg": 5.360524399126019,
+   "win": 0.5273124544792426,
+   "beats": 0.8302,
+   "beats_best_of_tries": 0.2911
+  },
+  "Narrowing gap + S&P falling: long (mirror)": {
+   "trades": 130,
+   "avg": 11.104294478527565,
+   "win": 0.5276073619631901,
+   "beats": 0.9015,
+   "beats_best_of_tries": 0.7589
+  },
+  "Gap narrower than usual + S&P falling: long (mirror)": {
+   "trades": 134,
+   "avg": 1.5863095238095113,
+   "win": 0.5238095238095238,
+   "beats": 0.6449,
+   "beats_best_of_tries": 0.0442
+  },
+  "Plain rate gap, both sides (earlier test)": {
+   "trades": 760,
+   "avg": 9.47054182009468,
+   "win": 0.5192004208311415,
+   "beats": 0.9934,
+   "beats_best_of_tries": 0.6601
+  }
+ },
+ "2004-2008": {
+  "Widening gap + S&P rally: short": {
+   "trades": 51,
+   "avg": -9.93700787401581,
+   "win": 0.421259842519685,
+   "beats": 0.3508,
+   "beats_best_of_tries": 0.0
+  },
+  "Widening gap, no S&P rally: short": {
+   "trades": 39,
+   "avg": 33.16062176165808,
+   "win": 0.5440414507772021,
+   "beats": 0.8682,
+   "beats_best_of_tries": 0.8686
+  },
+  "Gap wider than usual + S&P rally: short": {
+   "trades": 72,
+   "avg": -5.46518105849588,
+   "win": 0.47075208913649025,
+   "beats": 0.4126,
+   "beats_best_of_tries": 0.0
+  },
+  "Gap wider than usual, no S&P rally: short": {
+   "trades": 54,
+   "avg": 3.559701492537414,
+   "win": 0.5373134328358209,
+   "beats": 0.5887,
+   "beats_best_of_tries": 0.0126
+  },
+  "Narrowing gap + S&P falling: long (mirror)": {
+   "trades": 44,
+   "avg": 28.13063063063054,
+   "win": 0.581081081081081,
+   "beats": 0.9136,
+   "beats_best_of_tries": 0.7523
+  },
+  "Gap narrower than usual + S&P falling: long (mirror)": {
+   "trades": 52,
+   "avg": -9.080459770115004,
+   "win": 0.5325670498084292,
+   "beats": 0.3641,
+   "beats_best_of_tries": 0.0
+  },
+  "Plain rate gap, both sides (earlier test)": {
+   "trades": 191,
+   "avg": 14.128661087866085,
+   "win": 0.5219665271966527,
+   "beats": 0.9143,
+   "beats_best_of_tries": 0.2337
+  }
+ },
+ "2009-2014": {
+  "Widening gap + S&P rally: short": {
+   "trades": 72,
+   "avg": 29.838440111420592,
+   "win": 0.5571030640668524,
+   "beats": 0.9901,
+   "beats_best_of_tries": 0.6674
+  },
+  "Widening gap, no S&P rally: short": {
+   "trades": 48,
+   "avg": 21.116182572614143,
+   "win": 0.5352697095435685,
+   "beats": 0.8473,
+   "beats_best_of_tries": 0.4816
+  },
+  "Gap wider than usual + S&P rally: short": {
+   "trades": 143,
+   "avg": 4.718487394957988,
+   "win": 0.5070028011204482,
+   "beats": 0.7239,
+   "beats_best_of_tries": 0.0283
+  },
+  "Gap wider than usual, no S&P rally: short": {
+   "trades": 78,
+   "avg": 9.393316195372744,
+   "win": 0.5089974293059126,
+   "beats": 0.7373,
+   "beats_best_of_tries": 0.1074
+  },
+  "Narrowing gap + S&P falling: long (mirror)": {
+   "trades": 17,
+   "avg": 6.4216867469880405,
+   "win": 0.46987951807228917,
+   "beats": 0.6001,
+   "beats_best_of_tries": 0.0487
+  },
+  "Gap narrower than usual + S&P falling: long (mirror)": {
+   "trades": 20,
+   "avg": 0.3465346534653354,
+   "win": 0.45544554455445546,
+   "beats": 0.5244,
+   "beats_best_of_tries": 0.0042
+  },
+  "Plain rate gap, both sides (earlier test)": {
+   "trades": 188,
+   "avg": 19.536741214057514,
+   "win": 0.536741214057508,
+   "beats": 0.9819,
+   "beats_best_of_tries": 0.4385
+  }
+ },
+ "2015-2026": {
+  "Widening gap + S&P rally: short": {
+   "trades": 146,
+   "avg": 10.610655737704926,
+   "win": 0.5409836065573771,
+   "beats": 0.9364,
+   "beats_best_of_tries": 0.6331
+  },
+  "Widening gap, no S&P rally: short": {
+   "trades": 66,
+   "avg": -1.6897590361445887,
+   "win": 0.5240963855421686,
+   "beats": 0.5211,
+   "beats_best_of_tries": 0.0011
+  },
+  "Gap wider than usual + S&P rally: short": {
+   "trades": 233,
+   "avg": 1.3667523564695752,
+   "win": 0.5012853470437018,
+   "beats": 0.6709,
+   "beats_best_of_tries": 0.0265
+  },
+  "Gap wider than usual, no S&P rally: short": {
+   "trades": 143,
+   "avg": 3.843575418994413,
+   "win": 0.5335195530726257,
+   "beats": 0.7903,
+   "beats_best_of_tries": 0.1136
+  },
+  "Narrowing gap + S&P falling: long (mirror)": {
+   "trades": 69,
+   "avg": 1.3314121037463524,
+   "win": 0.5072046109510087,
+   "beats": 0.6264,
+   "beats_best_of_tries": 0.0262
+  },
+  "Gap narrower than usual + S&P falling: long (mirror)": {
+   "trades": 62,
+   "avg": 10.970967741935514,
+   "win": 0.5387096774193548,
+   "beats": 0.9249,
+   "beats_best_of_tries": 0.6585
+  },
+  "Plain rate gap, both sides (earlier test)": {
+   "trades": 381,
+   "avg": 2.1788148925013058,
+   "win": 0.5091767173571053,
+   "beats": 0.8084,
+   "beats_best_of_tries": 0.0445
+  }
+ },
+ "All but 2008": {
+  "Widening gap + S&P rally: short": {
+   "trades": 261,
+   "avg": 8.720520673813159,
+   "win": 0.5183767228177641,
+   "beats": 0.9364,
+   "beats_best_of_tries": 0.66
+  },
+  "Widening gap, no S&P rally: short": {
+   "trades": 144,
+   "avg": 7.943213296398908,
+   "win": 0.5304709141274239,
+   "beats": 0.8347,
+   "beats_best_of_tries": 0.5936
+  },
+  "Gap wider than usual + S&P rally: short": {
+   "trades": 445,
+   "avg": 0.9415992812219144,
+   "win": 0.4964061096136568,
+   "beats": 0.6847,
+   "beats_best_of_tries": 0.0339
+  },
+  "Gap wider than usual, no S&P rally: short": {
+   "trades": 266,
+   "avg": 7.7860360360360525,
+   "win": 0.5307807807807807,
+   "beats": 0.911,
+   "beats_best_of_tries": 0.5815
+  },
+  "Narrowing gap + S&P falling: long (mirror)": {
+   "trades": 109,
+   "avg": 6.3553113553113185,
+   "win": 0.5183150183150184,
+   "beats": 0.8335,
+   "beats_best_of_tries": 0.4482
+  },
+  "Gap narrower than usual + S&P falling: long (mirror)": {
+   "trades": 108,
+   "avg": 12.361781076066794,
+   "win": 0.5324675324675324,
+   "beats": 0.9507,
+   "beats_best_of_tries": 0.8699
+  },
+  "Plain rate gap, both sides (earlier test)": {
+   "trades": 717,
+   "avg": 5.582659604126002,
+   "win": 0.514078617228882,
+   "beats": 0.9691,
+   "beats_best_of_tries": 0.3698
+  }
+ }
+}
