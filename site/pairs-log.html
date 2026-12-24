@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Six-pair yield log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#e9edf2);--mut:light-dark(#5b6673,#9aa6b2);--line:light-dark(#e3e7ec,#2a323b);--card:light-dark(#f6f8fa,#171d24);--short:light-dark(#c7362f,#ff6b61);--long:light-dark(#11804a,#3fd18a);--link:light-dark(#2350c8,#7ea2ff)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif}
+.top{background:#0e141b;color:#eef2f6;padding:clamp(22px,4vw,44px) max(5vw,16px)}.top p,.top a{color:#b4bfca}
+main{padding:clamp(22px,4vw,40px) max(5vw,16px)}
+.wrap{max-width:1000px;margin:0 auto}
+section{margin-bottom:36px}
+h1{font-size:clamp(26px,4.5vw,40px);line-height:1.1;margin:8px 0 10px;font-weight:800;text-wrap:balance}
+h2{font-size:21px;margin:0 0 8px}h3{font-size:16px;margin:0 0 6px}
+p{margin:0 0 10px;max-width:68ch}a{color:var(--link)}
+.mut{color:var(--mut);font-size:14px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+.k{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}.k:last-child{border:0}
+.k b,td{font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+.s{color:var(--short)}.l{color:var(--long)}li{margin-bottom:8px;max-width:68ch}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a href="./">← Macro bias board</a> · <a href="log.html">EURUSD log</a>
+  <h1 id="head">Loading the log…</h1>
+  <p id="sub"></p>
+</div></header>
+<main><div class="wrap">
+  <section class="cards" id="score"></section>
+  <section><h2>Trades</h2><div class="scroll" id="trades"></div></section>
+  <section><h2>Latest reading</h2><div class="scroll" id="days"></div></section>
+  <section><h2>The rules, locked on 24 December 2026</h2><ol>
+    <li><b>Direction:</b> compare each country's 2-year yield with the US 2-year yield (5-year yields for GBPUSD). If the gap has moved in the dollar's favour by more than 0.0625 points over 20 trading days, buy the dollar. If it has moved against the dollar by that much, sell the dollar.</li>
+    <li><b>Entry and exit:</b> in at the next European Central Bank daily rate (14:15 Frankfurt time), out at the daily rate 5 trading days later. Every trade is charged 2 pips.</li>
+    <li><b>One trade at a time in each pair.</b> If the signal is still on when a trade ends, the next one starts at that same rate.</li>
+    <li><b>Only yields already published.</b> Some countries publish late. If the newest yield is more than 10 days old, that pair is marked "old yield" and opens nothing. Switzerland publishes monthly, so USDCHF will trade rarely.</li>
+    <li><b>Nothing is added afterwards.</b> A day is written down only before its entry rate is set. If the update runs too late, that day is left out.</li>
+  </ol></section>
+  <section><h2>What to expect</h2>
+    <p>About 4 trades a week, and roughly no profit. Run on 2015 to 2026 with estimated publication delays for the yields, these rules averaged −0.3 pips a trade. A typical single trade swung about 140 pips either way, so good and bad months will mostly be luck. The pairs all share the dollar, so they often win or lose together.</p>
+    <p class="mut">Paper log only: no orders are placed and this is not financial advice. Raw files: <a href="log/pairs_trades.csv">trades</a>, <a href="log/pairs_readings.csv">daily readings</a>. Every update is also dated in the <a href="https://github.com/asimryoko/fx-macro-bias/commits/main/site/log">public change history</a>.</p></section>
+</div></main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const PAIRS=['EURUSD','GBPUSD','USDJPY','USDCHF','AUDUSD','USDCAD'];
+const el=(t,txt,c)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(c)e.className=c;return e};
+const parse=t=>{const [h,...r]=t.trim().split(/\r?\n/).map(l=>l.split(','));return r.map(x=>Object.fromEntries(h.map((k,i)=>[k,x[i]??''])))};
+const day=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})};
+const sign=(v,d=1)=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(d);
+const get=f=>fetch(f,{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(f+' '+r.status);return r.text()}).then(parse);
+const table=(heads,rows)=>{const t=el('table'),h=el('tr');heads.forEach(x=>h.append(el('th',x)));t.append(h);
+  rows.forEach(r=>{const tr=el('tr');r.forEach(c=>tr.append(Array.isArray(c)?el('td',c[0],c[1]):el('td',c)));t.append(tr)});return t};
+const way=d=>d==='SHORT'?['Sell','s']:d==='LONG'?['Buy','l']:'No signal';
+const price=(p,v)=>(+v).toFixed(p==='USDJPY'?2:4);
+Promise.all([get('log/pairs_trades.csv'),get('log/pairs_readings.csv')]).then(([ev,days])=>{
+  const by=new Map();
+  for(const e of ev){const k=e.pair+e.signal_day;if(!by.has(k))by.set(k,{pair:e.pair,signal:e.signal_day,dir:e.direction});
+    const t=by.get(k);if(e.event==='ENTRY')t.in=e;if(e.event==='EXIT')t.out=e}
+  const T=[...by.values()].sort((a,b)=>a.signal.localeCompare(b.signal)),last=days.length?days[days.length-1].day:'';
+  const open=T.filter(t=>!t.out),done=T.filter(t=>t.out);
+  $('head').textContent=!last?'The log starts with the 28 December close':open.length?`${open.length} paper trade${open.length>1?'s':''} open or about to open`:'No trades open';
+  $('sub').textContent=last?`Latest reading: ${day(last)}. Practice only, no real money.`:'The first lines appear once that day\'s US yields are out.';
+  const card=(name,d)=>{const c=el('div',null,'card'),p=d.map(t=>+t.out.pips),sum=p.reduce((a,b)=>a+b,0),col=sum>0?'l':sum<0?'s':'';
+    c.append(el('h3',name));
+    const row=(k,v,cl)=>{const x=el('div',null,'k');x.append(el('span',k),el('b',v,cl));c.append(x)};
+    row('Finished trades',d.length);row('Winners',d.length?`${p.filter(x=>x>0).length} of ${d.length}`:'–');
+    row('Average per trade',d.length?sign(sum/d.length)+' pips':'–',col);row('Total',d.length?sign(sum)+' pips':'–',col);$('score').append(c)};
+  card('All six pairs',done);
+  const c=el('div',null,'card');c.append(el('h3','Total by pair'));
+  for(const p of PAIRS){const d=done.filter(t=>t.pair===p),s=d.reduce((a,t)=>a+ +t.out.pips,0),x=el('div',null,'k');
+    x.append(el('span',p),el('b',d.length?`${sign(s)} pips (${d.length})`:'–',s>0?'l':s<0?'s':''));c.append(x)}
+  $('score').append(c);
+  $('trades').append(T.length?table(['Signal day','Pair','Trade','In','Out','Result'],[...T].reverse().map(t=>[day(t.signal),t.pair,way(t.dir),
+    t.in?`${price(t.pair,t.in.price)} on ${day(t.in.date)}`:'next daily rate',t.out?`${price(t.pair,t.out.price)} on ${day(t.out.date)}`:'open',
+    t.out?[sign(+t.out.pips)+' pips',+t.out.pips>0?'l':+t.out.pips<0?'s':'']:'–'])):el('p','No trades yet.','mut'));
+  $('days').append(last?table(['Pair','Signal','20-day move','Gap','Yield from'],days.filter(d=>d.day===last).map(d=>[d.pair,d.note?d.note:way(d.signal),
+    d.change?sign(+d.change,2):'–',d.gap?sign(+d.gap,2):'–',d.yield_day?day(d.yield_day):'–'])):el('p','No readings yet.','mut'));
+}).catch(e=>{$('head').textContent='Could not load the log';$('sub').textContent=String(e)});
+}
+</script>
+</body>
+</html>
