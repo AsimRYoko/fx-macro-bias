@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EURUSD signal log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#e9edf2);--mut:light-dark(#5b6673,#9aa6b2);--line:light-dark(#e3e7ec,#2a323b);--card:light-dark(#f6f8fa,#171d24);--short:light-dark(#c7362f,#ff6b61);--long:light-dark(#11804a,#3fd18a);--link:light-dark(#2350c8,#7ea2ff)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif}
+.top{background:#0e141b;color:#eef2f6;padding:clamp(22px,4vw,44px) max(5vw,16px)}.top p,.top a{color:#b4bfca}
+main{padding:clamp(22px,4vw,40px) max(5vw,16px)}
+.wrap{max-width:1000px;margin:0 auto}
+section{margin-bottom:36px}
+h1{font-size:clamp(26px,4.5vw,40px);line-height:1.1;margin:8px 0 10px;font-weight:800;text-wrap:balance}
+h2{font-size:21px;margin:0 0 8px}h3{font-size:16px;margin:0 0 6px}
+p{margin:0 0 10px;max-width:68ch}a{color:var(--link)}
+.mut{color:var(--mut);font-size:14px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+.k{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}.k:last-child{border:0}
+.k b,td{font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+.s{color:var(--short)}.l{color:var(--long)}li{margin-bottom:8px;max-width:68ch}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a href="./">← Macro bias board</a>
+  <h1 id="head">Loading the log…</h1>
+  <p id="sub"></p>
+</div></header>
+<main><div class="wrap">
+  <section class="cards" id="score"></section>
+  <section><h2>Trades</h2><div class="scroll" id="trades"></div></section>
+  <section><h2>Daily readings</h2><p class="mut">One line for every day, signal or not. The newest 20 are shown.</p><div class="scroll" id="days"></div></section>
+  <section><h2>The rules, locked on 24 December 2026</h2><ol>
+    <li><b>S&amp;P rule:</b> sell EURUSD when two things are true. The gap between German and US 2-year yields has moved in the dollar's favour by more than 0.0625 points over 20 trading days, and the S&amp;P 500 is higher than it was 20 trading days ago.</li>
+    <li><b>Plain gap rule, for comparison:</b> the same gap move without looking at the S&amp;P. It also buys EURUSD when the gap has moved in the euro's favour by the same amount.</li>
+    <li><b>Entry and exit:</b> in at the next European Central Bank daily rate (14:15 Frankfurt time), out at the daily rate 5 trading days later. Every trade is charged 2 pips.</li>
+    <li><b>One trade at a time.</b> If the signal stays on while a trade is open, nothing new is opened. If it is still on when the trade ends, the next trade starts at that same rate. Each rule is counted separately.</li>
+    <li><b>Nothing is rewritten.</b> Signals are written down before their result is known, and lines are only ever added. "Late" means it was written after the entry rate was set. If it was written after the exit rate was out, it is marked "missed" and not counted.</li>
+  </ol></section>
+  <section><h2>How long until it means something?</h2>
+    <p>A long time. Run one trade at a time on the years since 2015, the S&amp;P rule made about 17 trades a year and about 7 pips a trade, while a typical single trade swung about 130 pips either way. A few good or bad months will mostly be luck. It would take hundreds of trades to be confident in an edge that small.</p>
+    <p class="mut">Paper log only: no orders are placed and this is not financial advice. Raw files: <a href="log/trades.csv">trades</a>, <a href="log/readings.csv">daily readings</a>. Every update is also dated in the <a href="https://github.com/asimryoko/fx-macro-bias/commits/main/site/log">public change history</a>.</p></section>
+</div></main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const NAMES={main:'S&P rule',plain:'Plain gap'};
+const el=(t,txt,c)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(c)e.className=c;return e};
+const parse=t=>{const [h,...r]=t.trim().split(/\r?\n/).map(l=>l.split(','));return r.map(x=>Object.fromEntries(h.map((k,i)=>[k,x[i]??''])))};
+const day=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})};
+const sign=(v,d=1)=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(d);
+const get=f=>fetch(f,{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(f+' '+r.status);return r.text()}).then(parse);
+const table=(heads,rows)=>{const t=el('table'),h=el('tr');heads.forEach(x=>h.append(el('th',x)));t.append(h);
+  rows.forEach(r=>{const tr=el('tr');r.forEach(c=>tr.append(Array.isArray(c)?el('td',c[0],c[1]):el('td',c)));t.append(tr)});return t};
+const way=d=>d==='SHORT'?['Sell','s']:d==='LONG'?['Buy','l']:'No signal';
+Promise.all([get('log/trades.csv'),get('log/readings.csv')]).then(([ev,days])=>{
+  const by=new Map();
+  for(const e of ev){const k=e.rule+e.signal_day;if(!by.has(k))by.set(k,{rule:e.rule,signal:e.signal_day,dir:e.direction,note:''});
+    const t=by.get(k);if(e.note)t.note=e.event==='MISSED'?'missed, not counted':e.note;
+    if(e.event==='MISSED')t.missed=true;if(e.event==='ENTRY')t.in=e;if(e.event==='EXIT')t.out=e}
+  const T=[...by.values()],last=days[days.length-1];
+  const live=T.filter(t=>t.rule==='main'&&!t.out&&!t.missed).pop();
+  $('head').textContent=!last?'The log starts with the 24 December close':live?(live.in?`S&P rule: sell trade open since ${day(live.in.date)}`:`S&P rule: sell EURUSD at the next daily rate`):'S&P rule: no trade open';
+  $('sub').textContent=last?`Latest reading, ${day(last.day)}: over 20 trading days the yield gap moved ${sign(+last.change,2)} points (minus favours the dollar), and the S&P 500 is ${+last.spx>+last.spx_20d_ago?'higher':'not higher'}.`:'The first line appears after US markets close and all the data is out.';
+  for(const r of ['main','plain']){
+    const c=el('div',null,'card'),d=T.filter(t=>t.rule===r&&t.out),p=d.map(t=>+t.out.pips),sum=p.reduce((a,b)=>a+b,0);
+    c.append(el('h3',NAMES[r]));
+    const row=(k,v,cl)=>{const x=el('div',null,'k');x.append(el('span',k),el('b',v,cl));c.append(x)};
+    const col=v=>v>0?'l':v<0?'s':'';
+    row('Finished trades',d.length);row('Winners',d.length?`${p.filter(x=>x>0).length} of ${d.length}`:'–');
+    row('Average per trade',d.length?sign(sum/d.length)+' pips':'–',col(sum));row('Total',d.length?sign(sum)+' pips':'–',col(sum));
+    $('score').append(c)}
+  $('trades').append(T.length?table(['Signal day','Rule','Trade','In','Out','Result','Note'],T.reverse().map(t=>[day(t.signal),NAMES[t.rule],way(t.dir),
+    t.in?`${(+t.in.price).toFixed(4)} on ${day(t.in.date)}`:t.missed?'–':'next daily rate',t.out?`${(+t.out.price).toFixed(4)} on ${day(t.out.date)}`:t.missed?'–':'open',
+    t.out?[sign(+t.out.pips)+' pips',+t.out.pips>0?'l':'s']:'–',t.note])):el('p','No trades yet.','mut'));
+  $('days').append(days.length?table(['Day','German 2y','US 2y','Gap','20-day move','S&P 500','20 days ago','S&P rule','Plain gap'],days.slice(-20).reverse().map(d=>[day(d.day),(+d.de2y).toFixed(2),(+d.us2y).toFixed(2),
+    sign(+d.gap,2),sign(+d.change,2),(+d.spx).toFixed(0),(+d.spx_20d_ago).toFixed(0),way(d.main),way(d.plain)])):el('p','No readings yet.','mut'));
+}).catch(e=>{$('head').textContent='Could not load the log';$('sub').textContent=String(e)});
+}
+</script>
+</body>
+</html>
