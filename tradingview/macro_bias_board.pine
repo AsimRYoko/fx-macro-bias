@@ -109,8 +109,8 @@ RED   = #f23645
 GREY  = #787b86
 
 // The scale runs past +-100 to leave room for the strip above and the names below
-SCALE_TOP    = 215
-SCALE_BOTTOM = -150
+SCALE_TOP    = 260
+SCALE_BOTTOM = -230
 scoreColor(float s) => s > 0.25 ? GREEN : s < -0.25 ? RED : GREY
 
 float score = toHundred(myTotal)
@@ -163,7 +163,8 @@ textSize = switch boardSize
 int shift   = showGap ? 2 : 0
 int lastCol = 4 + shift
 
-var table board = table.new(tablePos, 7, 9, bgcolor=#101418, border_color=#2a323b, border_width=1, frame_color=#2a323b, frame_width=1, force_overlay=true)
+// Only created when wanted: an empty table leaves a dot on the chart
+var table board = boardStyle != "Full table" ? na : table.new(tablePos, 7, 9, bgcolor=#101418, border_color=#2a323b, border_width=1, frame_color=#2a323b, frame_width=1, force_overlay=true)
 
 signed(float x) => na(x) ? "n/a" : str.format("{0,number,+0.00;-0.00}", x)
 
@@ -232,8 +233,8 @@ stripCell(int col, string base, string quote, float change, float gap, int dataT
     color  tint  = color.new(main, math.abs(total) > 0.75 ? 68 : math.abs(total) > 0.25 ? 85 : 92)
     string word  = total > 0.25 ? "▲ " + base : total < -0.25 ? "▼ " + quote : "Neutral"
     string tip   = pair + ": " + callText(total, base, quote, "favours ") + "\nScore " + points(total) + " (rates " + points(rate) + ", risk mood " + points(risk) + (useRisk ? "" : ", not counted") + ")\n" + (na(gap) ? "No yield data" : "Yield gap " + signed(gap) + "%, moved " + signed(change) + " in " + str.tostring(gapDays) + " trading days\nData to " + str.format_time(dataTime, "d MMM yyyy", "UTC") + (old ? " (over a week old)" : ""))
-    strip.cell(col, 1, " " + pair + (old ? "* " : " "), text_color=pair == chartPair ? chart.fg_color : GREY, bgcolor=tint, text_size=size.small, text_formatting=pair == chartPair ? text.format_bold : text.format_none, tooltip=tip)
-    strip.cell(col, 2, " " + word + " ", text_color=main, bgcolor=tint, text_size=size.small, text_formatting=text.format_bold, tooltip=tip)
+    strip.cell(col, 1, " " + pair + (old ? "* " : " "), text_color=pair == chartPair ? chart.fg_color : GREY, bgcolor=tint, text_size=size.normal, text_formatting=pair == chartPair ? text.format_bold : text.format_none, tooltip=tip)
+    strip.cell(col, 2, " " + word + " ", text_color=main, bgcolor=tint, text_size=size.normal, text_formatting=text.format_bold, tooltip=tip)
 
 if barstate.islast
     string head = timeframe.in_seconds() > 86400 ? "Switch to a daily or lower timeframe" : known ? "Macro " + (math.abs(myTotal) > 0.25 ? str.lower(callText(myTotal, "", "", "favours ")) + (myTotal > 0 ? syminfo.basecurrency : syminfo.currency) : "is neutral") : "Macro covers the 7 major dollar pairs only"
@@ -305,13 +306,13 @@ drawOpens(string name, string initial, string fullName, string zone, int openHou
             if na(x)
                 continue
             // Thin dotted lines through both panes, a little stronger for opens still to come
-            color faint = color.new(col, future ? 25 : 60)
+            color faint = color.new(col, future ? 10 : 40)
             openLines.push(line.new(x, close, x, close + syminfo.mintick, xloc=xloc.bar_time, extend=extend.both, color=faint, style=line.style_dotted, force_overlay=true))
             openLines.push(line.new(x, 0, x, 1, xloc=xloc.bar_time, extend=extend.both, color=faint, style=line.style_dotted))
             // Names sit in one row at the foot of the lower pane, never over the candles.
             // Slower charts only have room for an initial.
             string clock = str.format_time(t, "HH:mm", labelZone)
-            openLabels.push(label.new(x, SCALE_BOTTOM + 25, slow ? initial : name + "\n" + clock, xloc=xloc.bar_time, style=label.style_none, textcolor=col, size=size.small, tooltip=fullName + " open, " + clock + (openClock == "GMT" ? " GMT" : " UK time") + str.format_time(t, ", EEE d MMM", labelZone)))
+            openLabels.push(label.new(x, SCALE_BOTTOM + 60, slow ? initial : name + "\n" + clock, xloc=xloc.bar_time, style=label.style_none, textcolor=col, size=size.small, tooltip=fullName + " open, " + clock + (openClock == "GMT" ? " GMT" : " UK time") + str.format_time(t, ", EEE d MMM", labelZone)))
 
 if barstate.islast and timeframe.in_seconds() <= 14400
     while openLines.size() > 0
