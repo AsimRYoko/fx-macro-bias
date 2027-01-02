@@ -14,6 +14,8 @@
 // The one choice made here is how far back to compare (20 trading days). It can be
 // changed in the settings.
 //
+//   Facts     S&P 500 latest close and its close 20 trading days earlier, and the VIX
+//
 // Every number uses the last COMPLETED daily close, so past values never change.
 // Use it on daily or lower timeframes. It is background, not an entry signal: the
 // yield gap move on its own was not a proven edge in a 2004-2026 backtest.
@@ -24,7 +26,7 @@ indicator("FX Macro Bias", shorttitle="Macro Bias", overlay=false, format=format
 // ============================================================================
 gapDays    = input.int(20, "Compare the yield gap with (trading days ago)", minval=2, maxval=250, group="1. Yields", display=display.none)
 spxLen     = input.int(50, "S&P 500 average (days)", minval=5, maxval=250, group="2. Stock market", display=display.none)
-showFacts  = input.bool(true, "Show the VIX and S&P 500 line", group="2. Stock market", display=display.none)
+showFacts  = input.bool(true, "Show the S&P 500 and VIX line", group="2. Stock market", display=display.none)
 showBoard  = input.bool(true, "Show the 7 pairs", group="3. Display", display=display.none)
 boardStyle = input.string("Slim strip", "Show the 7 pairs as", options=["Slim strip", "Full table"], group="3. Display", tooltip="The full table sits on the price chart and shows every number.", display=display.none)
 boardPos   = input.string("Bottom left", "Full table: position", options=["Top right", "Bottom right", "Top left", "Bottom left"], group="3. Display", display=display.none)
@@ -41,18 +43,39 @@ openClock  = input.string("GMT", "Show times in", options=["GMT", "UK clock"], g
 // How many days of gap the lower pane should leave room for
 int roomDays = timeframe.in_seconds() <= 1800 ? 3 : timeframe.in_seconds() <= 14400 ? 20 : 60
 
-gapSeries() =>
+// Each daily series comes back twice: with the newest day, and with the day before it.
+// A chart candle uses the newest day only once that day has closed, so nothing is
+// known early. The last candle goes by the clock, so it is right at weekends too.
+int nowAt = barstate.islast ? timenow : time_close
+newest(int dayClose) => not na(dayClose) and dayClose <= nowAt
+
+daily() =>
     float hi = ta.highest(close, roomDays)
     float lo = ta.lowest(close, roomDays)
-    [close[1], close[1 + gapDays], time_close[1], math.max(hi[1], nz(hi[1 + gapDays], hi[1])), math.min(lo[1], nz(lo[1 + gapDays], lo[1]))]
+    float h  = math.max(hi, nz(hi[gapDays], hi))
+    float l  = math.min(lo, nz(lo[gapDays], lo))
+    [close, close[1], close[gapDays], close[1 + gapDays], time_close, time_tradingday, time_tradingday[1], h, h[1], l, l[1]]
 
 // Yield gap = base yield minus quote yield, as a TradingView spread symbol.
-// [1] with lookahead_on returns the last completed day, which does not repaint.
 gapData(string baseYield, string quoteYield) =>
-    request.security(baseYield + "-" + quoteYield, "D", gapSeries(), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+    [c0, c1, o0, o1, tc, d0, d1, h0, h1, l0, l1] = request.security(baseYield + "-" + quoteYield, "D", daily(), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+    bool n = newest(tc)
+    [n ? c0 : c1, n ? o0 : o1, n ? d0 : d1, n ? h0 : h1, n ? l0 : l1]
 
-[vix, vixTime] = request.security("TVC:VIX", "D", [close[1], time_close[1]], lookahead=barmerge.lookahead_on)
-[spx, spxAvg]  = request.security("SP:SPX", "D", [close[1], ta.sma(close, spxLen)[1]], lookahead=barmerge.lookahead_on)
+[vix0, vix1, vixClose, vixDay0, vixDay1] = request.security("TVC:VIX", "D", [close, close[1], time_close, time_tradingday, time_tradingday[1]], lookahead=barmerge.lookahead_on)
+float vix    = newest(vixClose) ? vix0 : vix1
+int   vixDay = newest(vixClose) ? vixDay0 : vixDay1
+
+spxDaily() =>
+    float avg = ta.sma(close, spxLen)
+    [close, close[1], close[gapDays], close[1 + gapDays], avg, avg[1], time_close, time_tradingday, time_tradingday[1], time_tradingday[gapDays], time_tradingday[1 + gapDays]]
+[spx0, spx1, spxOld0, spxOld1, avg0, avg1, spxClose, spxDay0, spxDay1, spxOldDay0, spxOldDay1] = request.security("SP:SPX", "D", spxDaily(), lookahead=barmerge.lookahead_on)
+bool  spxNew    = newest(spxClose)
+float spx       = spxNew ? spx0 : spx1
+float spxOld    = spxNew ? spxOld0 : spxOld1
+float spxAvg    = spxNew ? avg0 : avg1
+int   spxDay    = spxNew ? spxDay0 : spxDay1
+int   spxOldDay = spxNew ? spxOldDay0 : spxOldDay1
 
 [gapEUR, oldEUR, tEUR, hiEUR, loEUR] = gapData("TVC:DE02Y", "TVC:US02Y")
 [gapGBP, oldGBP, tGBP, hiGBP, loGBP] = gapData("TVC:GB05Y", "TVC:US05Y") // 5-year, as on the dashboard
@@ -102,7 +125,10 @@ isOld(int t) => not na(t) and timenow - t > 7 * 86400000
 tipText(string base, string quote, float gap, float old, int t) =>
     na(gap) ? base + quote + ": no yield data" : yieldsText(base, quote) + "\nLatest: " + signed(gap) + "%\n" + daysText + " earlier: " + signed(old) + "%\nChange: " + moveText(moveOf(gap, old), base, quote) + "\nData to " + str.format_time(t, "d MMM yyyy", "UTC") + (isOld(t) ? " (over a week old)" : "")
 
-string factsText = "VIX " + str.tostring(vix, "0.0") + "  ·  S&P 500 " + str.tostring(spx, "#,##0") + ", " + (spx > spxAvg ? "above" : "below") + " its " + str.tostring(spxLen) + "-day average (" + str.tostring(spxAvg, "#,##0") + ")"
+dayText(int t) => str.format_time(t, "d MMM", "UTC")
+float  spxPct    = (spx / spxOld - 1) * 100
+string factsText = "S&P 500: " + str.tostring(spx, "#,##0") + " (" + dayText(spxDay) + "), " + (spx >= spxOld ? "up " : "down ") + str.tostring(math.abs(spxPct), "0.0") + "% from " + str.tostring(spxOld, "#,##0") + " (" + dayText(spxOldDay) + ")  ·  VIX " + str.tostring(vix, "0.0")
+string factsTip  = "S&P 500 daily closes, " + daysText + " apart\n" + str.tostring(spxLen) + "-day average: " + str.tostring(spxAvg, "#,##0") + " (S&P 500 is " + (spx > spxAvg ? "above" : "below") + " it)\nVIX close of " + dayText(vixDay)
 
 // ============================================================================
 // THE PAIR ON THIS CHART
@@ -205,7 +231,7 @@ if showBoard and boardStyle == "Full table" and barstate.islast
     boardRow(5, "AUD", "USD", gapAUD, oldAUD, tAUD)
     boardRow(6, "USD", "CAD", gapCAD, oldCAD, tCAD)
     boardRow(7, "NZD", "USD", gapNZD, oldNZD, tNZD)
-    put(0, 8, factsText, #9aa6b2, HEAD, "Data to " + str.format_time(vixTime, "d MMM yyyy", "UTC"))
+    put(0, 8, factsText, #9aa6b2, HEAD, factsTip)
     table.merge_cells(board, 0, 8, 5, 8)
 
 // ============================================================================
@@ -238,7 +264,7 @@ if barstate.islast
         stripCell(5, "USD", "CAD", gapCAD, oldCAD, tCAD)
         stripCell(6, "NZD", "USD", gapNZD, oldNZD, tNZD)
     if showFacts
-        strip.cell(0, 3, factsText, text_color=GREY, text_size=size.small, text_halign=text.align_right, tooltip="Data to " + str.format_time(vixTime, "d MMM yyyy", "UTC"))
+        strip.cell(0, 3, factsText, text_color=color.new(chart.fg_color, 20), text_size=size.normal, text_halign=text.align_right, tooltip=factsTip)
         strip.merge_cells(0, 3, 6, 3)
 
 // ============================================================================
