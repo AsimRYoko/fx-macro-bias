@@ -312,7 +312,7 @@ drawOpens(string name, string initial, string fullName, string zone, int openHou
             // Names sit in one row at the foot of the lower pane, never over the candles.
             // Slower charts only have room for an initial.
             string clock = str.format_time(t, "HH:mm", labelZone)
-            openLabels.push(label.new(x, SCALE_BOTTOM + 60, slow ? initial : name + "\n" + clock, xloc=xloc.bar_time, style=label.style_none, textcolor=col, size=size.small, tooltip=fullName + " open, " + clock + (openClock == "GMT" ? " GMT" : " UK time") + str.format_time(t, ", EEE d MMM", labelZone)))
+            openLabels.push(label.new(x, SCALE_BOTTOM + 12, slow ? initial : name + "\n" + clock, xloc=xloc.bar_time, style=label.style_none, textcolor=col, size=size.small, tooltip=fullName + " open, " + clock + (openClock == "GMT" ? " GMT" : " UK time") + str.format_time(t, ", EEE d MMM", labelZone)))
 
 if barstate.islast and timeframe.in_seconds() <= 14400
     while openLines.size() > 0
