@@ -39,7 +39,7 @@ openClock  = input.string("GMT", "Show times in", options=["GMT", "UK clock"], g
 // DATA
 // ============================================================================
 // How many days of gap the lower pane should leave room for
-int roomDays = timeframe.in_seconds() <= 1800 ? 5 : timeframe.in_seconds() <= 14400 ? 30 : 150
+int roomDays = timeframe.in_seconds() <= 1800 ? 3 : timeframe.in_seconds() <= 14400 ? 30 : 150
 
 gapSeries() =>
     float hi = ta.highest(close, roomDays)
@@ -126,7 +126,7 @@ int   mySide = sideOf(myMove)
 
 // Empty space above for the strip and below for the market names
 float span   = math.max(myHi - myLo, 0.02)
-float top    = myHi + span * 1.1
+float top    = myHi + span * 0.9
 float bottom = myLo - span * 0.5
 
 hide = color.new(GREY, 100)
