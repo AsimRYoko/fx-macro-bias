@@ -1,151 +1,163 @@
 //@version=6
-// FX Macro Bias (TradingView version of the macro bias dashboard)
+// FX Macro Bias
 //
-// Everything macro lives in the lower pane, so the price chart stays clear:
-//   Headline  which currency the macro picture favours on this pair, in words
-//   Strip     the same answer for all 7 major pairs. Hover over one for its numbers.
-//   Area      the score day by day, -100 to +100. Above zero favours the first
-//             currency of the pair, below zero the second.
+// Shows real market numbers only. There is no score.
+//   Headline  the yield gap of the pair on the chart, and how far it has moved
+//   Strip     the same move for all 7 major pairs. Hover over one for its numbers.
+//   Chart     solid line = the yield gap, in percentage points
+//             grey line  = what the gap was 20 trading days earlier
+//             shading    = the move between them. Green is towards the first currency
+//             of the pair, red is towards the second.
 //   Bottom    the names and times of the market opens, under thin dotted lines
-// The older full table of numbers can be switched on in the settings.
-// The open lines follow each exchange's own clock, so summer time is handled. They
-// show on 4-hour charts and lower.
 //
-// Every score uses the last COMPLETED daily close, so past values never change.
-// Use it on daily or lower timeframes. It is context, not an entry signal: in a
-// 2004-2026 backtest the total score had no edge. The rate-gap part was slightly
-// positive but unproven, and the risk-mood part lost money.
-indicator("FX Macro Bias", shorttitle="Macro Bias", overlay=false, format=format.price, precision=0, max_lines_count=200, max_labels_count=200)
+// Yield gap = first currency's government bond yield minus the second's.
+// The one choice made here is how far back to compare (20 trading days). It can be
+// changed in the settings.
+//
+// Every number uses the last COMPLETED daily close, so past values never change.
+// Use it on daily or lower timeframes. It is background, not an entry signal: the
+// yield gap move on its own was not a proven edge in a 2004-2026 backtest.
+indicator("FX Macro Bias", shorttitle="Macro Bias", overlay=false, format=format.price, precision=2, max_lines_count=200, max_labels_count=200)
 
 // ============================================================================
 // INPUTS
 // ============================================================================
-gapDays   = input.int(20,     "Yield gap change over (days)",         minval=5, maxval=250,  group="1. Rate gap", display=display.none)
-gapFull   = input.float(0.25, "Gap change that counts as full score", minval=0.05, step=0.05, group="1. Rate gap", tooltip="In percentage points. 0.25 means a quarter-point move scores 1.", display=display.none)
-vixHigh   = input.float(20.0, "Stressed when VIX is above",           step=0.5,              group="2. Risk mood", display=display.none)
-vixLow    = input.float(18.0, "Calm when VIX is below",               step=0.5,              group="2. Risk mood", display=display.none)
-spxLen    = input.int(50,     "S&P 500 average (days)",               minval=5, maxval=250,  group="2. Risk mood", display=display.none)
-useRisk   = input.bool(true,  "Include risk mood in the total",                              group="2. Risk mood", tooltip="Switch off to score on the rate gap alone.", display=display.none)
-showBoard = input.bool(true,  "Show the 7 pairs",                                       group="3. Display", display=display.none)
-boardPos  = input.string("Bottom left", "Full table: position", options=["Top right", "Bottom right", "Top left", "Bottom left"], group="3. Display", display=display.none)
-boardSize = input.string("Medium", "Full table: size", options=["Small", "Medium", "Large", "Extra large"], group="3. Display", display=display.none)
-showGap   = input.bool(true,  "Full table: yield gap columns",                                  group="3. Display", tooltip="Switch off for a narrower board with only the scores.", display=display.none)
-showParts = input.bool(false, "Show the two parts of the score as lines",                    group="3. Display", tooltip="Blue is the rate gap part, orange is the risk mood part.", display=display.none)
+gapDays    = input.int(20, "Compare the yield gap with (trading days ago)", minval=2, maxval=250, group="1. Yields", display=display.none)
+spxLen     = input.int(50, "S&P 500 average (days)", minval=5, maxval=250, group="2. Stock market", display=display.none)
+showFacts  = input.bool(true, "Show the VIX and S&P 500 line", group="2. Stock market", display=display.none)
+showBoard  = input.bool(true, "Show the 7 pairs", group="3. Display", display=display.none)
+boardStyle = input.string("Slim strip", "Show the 7 pairs as", options=["Slim strip", "Full table"], group="3. Display", tooltip="The full table sits on the price chart and shows every number.", display=display.none)
+boardPos   = input.string("Bottom left", "Full table: position", options=["Top right", "Bottom right", "Top left", "Bottom left"], group="3. Display", display=display.none)
+boardSize  = input.string("Medium", "Full table: size", options=["Small", "Medium", "Large", "Extra large"], group="3. Display", display=display.none)
 showUS     = input.bool(true, "Nasdaq and S&P 500 (New York, 09:30 local)",   group="4. Market opens", display=display.none)
 showLondon = input.bool(true, "London and Frankfurt (08:00 and 09:00 local)", group="4. Market opens", tooltip="These two open at the same moment all year, so they share one line.", display=display.none)
 showTokyo  = input.bool(true, "Tokyo (09:00 local)",                          group="4. Market opens", display=display.none)
 openDays   = input.int(5, "Trading days to show", minval=1, maxval=30,         group="4. Market opens", display=display.none)
 openClock  = input.string("GMT", "Show times in", options=["GMT", "UK clock"], group="4. Market opens", tooltip="The same in winter. In summer the UK clock is one hour ahead of GMT.", display=display.none)
-boardStyle = input.string("Slim strip", "Show the 7 pairs as", options=["Slim strip", "Full table"], group="3. Display", tooltip="The full table sits on the price chart and shows every number.", display=display.none)
 
 // ============================================================================
-// SCORING (same rules as the dashboard)
+// DATA
 // ============================================================================
-clamp(float x, float lo, float hi) => math.max(lo, math.min(hi, x))
+// How many days of gap the lower pane should leave room for
+int roomDays = timeframe.in_seconds() <= 1800 ? 5 : timeframe.in_seconds() <= 14400 ? 30 : 150
+
+gapSeries() =>
+    float hi = ta.highest(close, roomDays)
+    float lo = ta.lowest(close, roomDays)
+    [close[1], close[1 + gapDays], time_close[1], math.max(hi[1], nz(hi[1 + gapDays], hi[1])), math.min(lo[1], nz(lo[1 + gapDays], lo[1]))]
 
 // Yield gap = base yield minus quote yield, as a TradingView spread symbol.
 // [1] with lookahead_on returns the last completed day, which does not repaint.
 gapData(string baseYield, string quoteYield) =>
-    request.security(baseYield + "-" + quoteYield, "D", [close[1] - close[1 + gapDays], close[1], time_close[1]], lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
-
-// How strongly each currency gains when markets are frightened
-haven(string ccy) =>
-    switch ccy
-        "JPY" => 0.75
-        "CHF" => 0.60
-        "USD" => 0.50
-        "EUR" => 0.0
-        "GBP" => -0.25
-        "CAD" => -0.25
-        => -0.75 // AUD, NZD
+    request.security(baseYield + "-" + quoteYield, "D", gapSeries(), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
 
 [vix, vixTime] = request.security("TVC:VIX", "D", [close[1], time_close[1]], lookahead=barmerge.lookahead_on)
 [spx, spxAvg]  = request.security("SP:SPX", "D", [close[1], ta.sma(close, spxLen)[1]], lookahead=barmerge.lookahead_on)
-int mood = vix > vixHigh and spx < spxAvg ? -1 : vix < vixLow and spx > spxAvg ? 1 : 0
 
-rateScore(float change) => clamp(change / gapFull, -1.0, 1.0)
-riskScore(string base, string quote) => clamp(-(haven(base) - haven(quote)) * mood, -0.75, 0.75)
-// A missing yield gap stays "n/a" in the board and adds nothing to the total
-totalScore(float rate, float risk) => nz(rate) + (useRisk ? risk : 0.0)
-
-// Scores are shown from -100 to +100. The total can go past 1 when both parts agree,
-// so it is capped there.
-toHundred(float s) => clamp(s, -1.0, 1.0) * 100
-
-// Names the favoured currency, so it never reads like a buy or sell instruction
-callText(float s, string base, string quote, string link) =>
-    float  a = math.abs(s)
-    string c = s > 0 ? base : quote
-    a <= 0.25 ? "Neutral" : (a <= 0.75 ? "Slightly " : "Strongly ") + link + c
-
-[chgEUR, gapEUR, tEUR] = gapData("TVC:DE02Y", "TVC:US02Y")
-[chgGBP, gapGBP, tGBP] = gapData("TVC:GB05Y", "TVC:US05Y") // 5-year, as on the dashboard
-[chgJPY, gapJPY, tJPY] = gapData("TVC:US02Y", "TVC:JP02Y")
-[chgCHF, gapCHF, tCHF] = gapData("TVC:US02Y", "TVC:CH02Y")
-[chgAUD, gapAUD, tAUD] = gapData("TVC:AU02Y", "TVC:US02Y")
-[chgCAD, gapCAD, tCAD] = gapData("TVC:US02Y", "TVC:CA02Y")
-[chgNZD, gapNZD, tNZD] = gapData("TVC:NZ02Y", "TVC:US02Y") // the dashboard has no NZ yields
+[gapEUR, oldEUR, tEUR, hiEUR, loEUR] = gapData("TVC:DE02Y", "TVC:US02Y")
+[gapGBP, oldGBP, tGBP, hiGBP, loGBP] = gapData("TVC:GB05Y", "TVC:US05Y") // 5-year, as on the dashboard
+[gapJPY, oldJPY, tJPY, hiJPY, loJPY] = gapData("TVC:US02Y", "TVC:JP02Y")
+[gapCHF, oldCHF, tCHF, hiCHF, loCHF] = gapData("TVC:US02Y", "TVC:CH02Y")
+[gapAUD, oldAUD, tAUD, hiAUD, loAUD] = gapData("TVC:AU02Y", "TVC:US02Y")
+[gapCAD, oldCAD, tCAD, hiCAD, loCAD] = gapData("TVC:US02Y", "TVC:CA02Y")
+[gapNZD, oldNZD, tNZD, hiNZD, loNZD] = gapData("TVC:NZ02Y", "TVC:US02Y")
 
 // ============================================================================
-// THE PAIR ON THIS CHART
+// WORDS
 // ============================================================================
-string chartPair = syminfo.basecurrency + syminfo.currency
-[myChg, known] = switch chartPair
-    "EURUSD" => [chgEUR, true]
-    "GBPUSD" => [chgGBP, true]
-    "USDJPY" => [chgJPY, true]
-    "USDCHF" => [chgCHF, true]
-    "AUDUSD" => [chgAUD, true]
-    "USDCAD" => [chgCAD, true]
-    "NZDUSD" => [chgNZD, true]
-    => [float(na), false]
-
-float myRate  = known ? rateScore(myChg) : na
-float myRisk  = known ? riskScore(syminfo.basecurrency, syminfo.currency) : na
-float myTotal = known ? totalScore(myRate, myRisk) : na
-
 GREEN = #089981
 RED   = #f23645
 GREY  = #787b86
 
-// The scale runs past +-100 to leave room for the strip above and the names below
-SCALE_TOP    = 260
-SCALE_BOTTOM = -230
-scoreColor(float s) => s > 0.25 ? GREEN : s < -0.25 ? RED : GREY
+// Taken from the two rounded numbers, so what is on screen always adds up
+moveOf(float gap, float old) => math.round(gap, 2) - math.round(old, 2)
+sideOf(float move) => move > 0.005 ? 1 : move < -0.005 ? -1 : 0
+sideColor(int side) => side > 0 ? GREEN : side < 0 ? RED : GREY
+signed(float x) => na(x) ? "n/a" : math.abs(x) < 0.005 ? "0.00" : str.format("{0,number,+0.00;-0.00}", x)
+size2(float x) => str.tostring(math.abs(x), "0.00")
 
-float score = toHundred(myTotal)
+country(string ccy) =>
+    switch ccy
+        "USD" => "US"
+        "EUR" => "Germany"
+        "GBP" => "UK"
+        "JPY" => "Japan"
+        "CHF" => "Switzerland"
+        "AUD" => "Australia"
+        "CAD" => "Canada"
+        => "New Zealand"
+
+yieldsText(string base, string quote) =>
+    country(base) + " minus " + country(quote) + " " + (base == "GBP" ? "5" : "2") + "-year yield"
+
+moveText(float move, string base, string quote) =>
+    int side = sideOf(move)
+    na(move) ? "no earlier data" : side == 0 ? "no change" : "moved " + size2(move) + " towards " + (side > 0 ? base : quote)
+
+string daysText = str.tostring(gapDays) + " trading days"
+
+// More than a week old: marked with *, so an old yield is never mistaken for today's
+isOld(int t) => not na(t) and timenow - t > 7 * 86400000
+
+tipText(string base, string quote, float gap, float old, int t) =>
+    na(gap) ? base + quote + ": no yield data" : yieldsText(base, quote) + "\nLatest: " + signed(gap) + "%\n" + daysText + " earlier: " + signed(old) + "%\nChange: " + moveText(moveOf(gap, old), base, quote) + "\nData to " + str.format_time(t, "d MMM yyyy", "UTC") + (isOld(t) ? " (over a week old)" : "")
+
+string factsText = "VIX " + str.tostring(vix, "0.0") + "  ·  S&P 500 " + str.tostring(spx, "#,##0") + ", " + (spx > spxAvg ? "above" : "below") + " its " + str.tostring(spxLen) + "-day average (" + str.tostring(spxAvg, "#,##0") + ")"
+
+// ============================================================================
+// THE PAIR ON THIS CHART
+// ============================================================================
+string base  = syminfo.basecurrency
+string quote = syminfo.currency
+string chartPair = base + quote
+[myGap, myOld, myTime, myHi, myLo] = switch chartPair
+    "EURUSD" => [gapEUR, oldEUR, tEUR, hiEUR, loEUR]
+    "GBPUSD" => [gapGBP, oldGBP, tGBP, hiGBP, loGBP]
+    "USDJPY" => [gapJPY, oldJPY, tJPY, hiJPY, loJPY]
+    "USDCHF" => [gapCHF, oldCHF, tCHF, hiCHF, loCHF]
+    "AUDUSD" => [gapAUD, oldAUD, tAUD, hiAUD, loAUD]
+    "USDCAD" => [gapCAD, oldCAD, tCAD, hiCAD, loCAD]
+    "NZDUSD" => [gapNZD, oldNZD, tNZD, hiNZD, loNZD]
+    => [float(na), float(na), int(na), float(na), float(na)]
+
+bool  known  = not na(myGap)
+float myMove = moveOf(myGap, myOld)
+int   mySide = sideOf(myMove)
+
+// Empty space above for the strip and below for the market names
+float span   = math.max(myHi - myLo, 0.02)
+float top    = myHi + span * 1.1
+float bottom = myLo - span * 0.5
+
 hide = color.new(GREY, 100)
-zeroPlot = plot(known ? 0 : na, "Zero", color=hide, display=display.pane, editable=false)
-upPlot   = plot(known ? math.max(score, 0) : na, "Above zero", color=hide, display=display.pane, editable=false)
-downPlot = plot(known ? math.min(score, 0) : na, "Below zero", color=hide, display=display.pane, editable=false)
-fill(upPlot,   zeroPlot, 100, 0,  color.new(GREEN, 45), color.new(GREEN, 92), "Favours first currency")
-fill(downPlot, zeroPlot, 0, -100, color.new(RED, 92),   color.new(RED, 45),   "Favours second currency")
-plot(score, "Score", color=scoreColor(myTotal), linewidth=2)
-plot(showParts ? toHundred(myRate) : na, "Rate gap part",  color=#2962ff, display=display.pane)
-plot(showParts ? toHundred(myRisk) : na, "Risk mood part", color=#f57c00, display=display.pane)
-plot(known ? SCALE_TOP : na,    "Scale top",    color=hide, display=display.pane, editable=false)
-plot(known ? SCALE_BOTTOM : na, "Scale bottom", color=hide, display=display.pane, editable=false)
-hline(0, "Middle", color=color.new(GREY, 50), linestyle=hline.style_solid)
+gapPlot = plot(myGap, "Yield gap", color=sideColor(mySide), linewidth=2)
+oldPlot = plot(myOld, "Yield gap earlier", color=color.new(GREY, 35), display=display.pane)
+fill(gapPlot, oldPlot, color=color.new(sideColor(mySide), 82), title="Move")
+plot(top,    "Room above", color=hide, display=display.pane, editable=false)
+plot(bottom, "Room below", color=hide, display=display.pane, editable=false)
 
-// Which way is which, in the empty space after the last candle
-var label upKey   = na
-var label downKey = na
+// Names for the two lines, in the empty space after the last candle
+var label nowKey = na
+var label oldKey = na
 if barstate.islast and known
-    upKey.delete()
-    downKey.delete()
-    upKey   := label.new(bar_index + 1, 45,  syminfo.basecurrency + " ▲", style=label.style_label_left, color=hide, textcolor=GREEN, size=size.small)
-    downKey := label.new(bar_index + 1, -45, syminfo.currency + " ▼",     style=label.style_label_left, color=hide, textcolor=RED,   size=size.small)
+    nowKey.delete()
+    oldKey.delete()
+    // Keep the two names apart when the lines are close together
+    float mid  = (myGap + nz(myOld, myGap)) / 2
+    float half = math.max(math.abs(myGap - nz(myOld, myGap)) / 2, span * 0.14)
+    bool  over = myGap >= nz(myOld, myGap)
+    nowKey := label.new(bar_index + 1, over ? mid + half : mid - half, "Latest " + signed(myGap) + "%", style=label.style_label_left, color=hide, textcolor=sideColor(mySide), size=size.small)
+    if not na(myOld)
+        oldKey := label.new(bar_index + 1, over ? mid - half : mid + half, str.tostring(gapDays) + "d ago " + signed(myOld) + "%", style=label.style_label_left, color=hide, textcolor=GREY, size=size.small)
 
 // ============================================================================
 // ALERTS
 // ============================================================================
-int side = myTotal > 0.25 ? 1 : myTotal < -0.25 ? -1 : 0
-alertcondition(known and side != side[1] and side == 1,  "Macro turns to the first currency",  "{{ticker}}: macro now favours the first currency in the pair")
-alertcondition(known and side != side[1] and side == -1, "Macro turns to the second currency", "{{ticker}}: macro now favours the second currency in the pair")
-alertcondition(known and side != side[1] and side == 0,  "Macro turns neutral",                "{{ticker}}: macro is now neutral")
+alertcondition(mySide == 1  and mySide[1] != 1,  "Yield gap now moving to the first currency",  "{{ticker}}: the yield gap is now higher than it was at the start of the comparison period")
+alertcondition(mySide == -1 and mySide[1] != -1, "Yield gap now moving to the second currency", "{{ticker}}: the yield gap is now lower than it was at the start of the comparison period")
 
 // ============================================================================
-// BOARD
+// FULL TABLE (off unless chosen in the settings)
 // ============================================================================
 tablePos = switch boardPos
     "Top right"    => position.top_right
@@ -159,99 +171,82 @@ textSize = switch boardSize
     "Large"  => size.large
     => size.huge
 
-// Without the two yield gap columns, everything after "Pair" moves left by two
-int shift   = showGap ? 2 : 0
-int lastCol = 4 + shift
-
 // Only created when wanted: an empty table leaves a dot on the chart
-var table board = boardStyle != "Full table" ? na : table.new(tablePos, 7, 9, bgcolor=#101418, border_color=#2a323b, border_width=1, frame_color=#2a323b, frame_width=1, force_overlay=true)
-
-signed(float x) => na(x) ? "n/a" : str.format("{0,number,+0.00;-0.00}", x)
-
-// Whole-number score from -100 to +100
-points(float x) => na(x) ? "n/a" : math.round(toHundred(x)) == 0 ? "0" : str.format("{0,number,+0;-0}", toHundred(x))
+var table board = boardStyle != "Full table" ? na : table.new(tablePos, 6, 9, bgcolor=#101418, border_color=#2a323b, border_width=1, frame_color=#2a323b, frame_width=1, force_overlay=true)
 
 put(int col, int row, string txt, color textCol, color bg, string tip = "") =>
-    // The spaces give each cell some breathing room
-    table.cell(board, col, row, " " + txt + " ", text_color=textCol, bgcolor=bg, text_size=textSize, text_halign=col == 0 ? text.align_left : text.align_right, tooltip=tip)
+    table.cell(board, col, row, " " + txt + " ", text_color=textCol, bgcolor=bg, text_size=textSize, text_halign=col <= 1 ? text.align_left : text.align_right, tooltip=tip)
 
-lift(float s) => s > 0.25 ? #3fd18a : s < -0.25 ? #ff6b61 : #9aa6b2
-
-boardRow(int row, string base, string quote, float change, float gap, int dataTime) =>
-    string pair  = base + quote
-    float  rate  = rateScore(change)
-    float  risk  = riskScore(base, quote)
-    float  total = totalScore(rate, risk)
-    // More than a week old: mark with * so an old yield is never mistaken for today's
-    bool   old   = not na(dataTime) and timenow - dataTime > 7 * 86400000
-    string tip   = na(gap) ? "No yield data for this pair" : "Yield gap " + signed(gap) + "%, change " + signed(change) + " over " + str.tostring(gapDays) + " trading days. Data to " + str.format_time(dataTime, "d MMM yyyy", "UTC") + (old ? " (over a week old)" : "")
-    color  bg    = pair == chartPair ? #2b3a4d : #101418
-    put(0, row, pair, color.white, bg)
-    if showGap
-        put(1, row, na(gap) ? "n/a" : signed(gap) + "%", #c9d2dc, bg, tip)
-        put(2, row, signed(change), #c9d2dc, bg, tip)
-    put(1 + shift, row, points(rate) + (old ? "*" : ""), lift(rate), bg, tip)
-    put(2 + shift, row, points(risk), useRisk ? lift(risk) : #5b6673, bg)
-    put(3 + shift, row, points(total), lift(total), bg)
-    put(4 + shift, row, callText(total, base, quote, ""), math.abs(total) > 0.25 ? color.white : #9aa6b2, bg)
+boardRow(int row, string b, string q, float gap, float old, int t) =>
+    float  move = moveOf(gap, old)
+    int    side = sideOf(move)
+    string tip  = tipText(b, q, gap, old, t)
+    color  bg   = b + q == chartPair ? #2b3a4d : #101418
+    color  lift = side > 0 ? #3fd18a : side < 0 ? #ff6b61 : #9aa6b2
+    put(0, row, b + q + (isOld(t) ? "*" : ""), color.white, bg, tip)
+    put(1, row, yieldsText(b, q), #c9d2dc, bg, tip)
+    put(2, row, na(gap) ? "n/a" : signed(gap) + "%", #c9d2dc, bg, tip)
+    put(3, row, na(old) ? "n/a" : signed(old) + "%", #c9d2dc, bg, tip)
+    put(4, row, signed(move), lift, bg, tip)
+    put(5, row, na(move) ? "n/a" : side == 0 ? "no change" : side > 0 ? b : q, lift, bg, tip)
 
 if showBoard and boardStyle == "Full table" and barstate.islast
     HEAD = #1d2630
-    put(0, 0, "Pair",  #9aa6b2, HEAD)
-    if showGap
-        put(1, 0, "Yield gap", #9aa6b2, HEAD, "First currency's government bond yield minus the second's. A rising gap favours the first currency.")
-        put(2, 0, str.tostring(gapDays) + "d change", #9aa6b2, HEAD, "How far the yield gap moved over the last " + str.tostring(gapDays) + " trading days, in percentage points")
-    put(1 + shift, 0, "Rate score", #9aa6b2, HEAD, "The yield gap change turned into a score from -100 to +100. A move of " + str.tostring(gapFull) + " or more is full strength.")
-    put(2 + shift, 0, "Risk mood",  #9aa6b2, HEAD, "Pushes safe currencies (JPY, CHF, USD) up when markets are frightened and down when they are calm. Zero when the mood is mixed.")
-    put(3 + shift, 0, "Total",      #9aa6b2, HEAD, useRisk ? "Rate score plus risk mood, capped at 100 either way" : "Rate score only (risk mood is switched off)") // colours: green pushes the pair up, red pushes it down
-    put(4 + shift, 0, "Macro favours", #9aa6b2, HEAD, "Within 25 of zero is Neutral, up to 75 is Slightly, beyond that is Strongly. Background only, not a buy or sell signal.")
-    boardRow(1, "EUR", "USD", chgEUR, gapEUR, tEUR)
-    boardRow(2, "GBP", "USD", chgGBP, gapGBP, tGBP)
-    boardRow(3, "USD", "JPY", chgJPY, gapJPY, tJPY)
-    boardRow(4, "USD", "CHF", chgCHF, gapCHF, tCHF)
-    boardRow(5, "AUD", "USD", chgAUD, gapAUD, tAUD)
-    boardRow(6, "USD", "CAD", chgCAD, gapCAD, tCAD)
-    boardRow(7, "NZD", "USD", chgNZD, gapNZD, tNZD)
-    string moodText = mood == 1 ? "Risk-on" : mood == -1 ? "Risk-off" : "Mixed mood"
-    string foot = timeframe.in_seconds() > 86400 ? "Switch to a daily or lower timeframe" : moodText + ", VIX " + str.tostring(vix, "0.0") + ", S&P " + (spx > spxAvg ? "above " : "below ") + str.tostring(spxLen) + "-day avg"
-    put(0, 8, foot, #9aa6b2, HEAD, "VIX data to " + str.format_time(vixTime, "d MMM yyyy", "UTC"))
-    table.merge_cells(board, 0, 8, lastCol, 8)
+    put(0, 0, "Pair", #9aa6b2, HEAD)
+    put(1, 0, "Yield gap compared", #9aa6b2, HEAD)
+    put(2, 0, "Latest", #9aa6b2, HEAD)
+    put(3, 0, str.tostring(gapDays) + "d ago", #9aa6b2, HEAD, daysText + " earlier")
+    put(4, 0, "Change", #9aa6b2, HEAD, "In percentage points")
+    put(5, 0, "Towards", #9aa6b2, HEAD, "The currency whose yield rose compared with the other. Background only, not a buy or sell signal.")
+    boardRow(1, "EUR", "USD", gapEUR, oldEUR, tEUR)
+    boardRow(2, "GBP", "USD", gapGBP, oldGBP, tGBP)
+    boardRow(3, "USD", "JPY", gapJPY, oldJPY, tJPY)
+    boardRow(4, "USD", "CHF", gapCHF, oldCHF, tCHF)
+    boardRow(5, "AUD", "USD", gapAUD, oldAUD, tAUD)
+    boardRow(6, "USD", "CAD", gapCAD, oldCAD, tCAD)
+    boardRow(7, "NZD", "USD", gapNZD, oldNZD, tNZD)
+    put(0, 8, factsText, #9aa6b2, HEAD, "Data to " + str.format_time(vixTime, "d MMM yyyy", "UTC"))
+    table.merge_cells(board, 0, 8, 5, 8)
 
 // ============================================================================
 // HEADLINE AND STRIP
 // ============================================================================
-var table strip = table.new(position.top_right, 7, 3)
+var table strip = table.new(position.top_right, 7, 4)
 
-stripCell(int col, string base, string quote, float change, float gap, int dataTime) =>
-    string pair  = base + quote
-    float  rate  = rateScore(change)
-    float  risk  = riskScore(base, quote)
-    float  total = totalScore(rate, risk)
-    bool   old   = not na(dataTime) and timenow - dataTime > 7 * 86400000
-    color  main  = scoreColor(total)
-    // The stronger the score, the deeper the tint
-    color  tint  = color.new(main, math.abs(total) > 0.75 ? 68 : math.abs(total) > 0.25 ? 85 : 92)
-    string word  = total > 0.25 ? "▲ " + base : total < -0.25 ? "▼ " + quote : "Neutral"
-    string tip   = pair + ": " + callText(total, base, quote, "favours ") + "\nScore " + points(total) + " (rates " + points(rate) + ", risk mood " + points(risk) + (useRisk ? "" : ", not counted") + ")\n" + (na(gap) ? "No yield data" : "Yield gap " + signed(gap) + "%, moved " + signed(change) + " in " + str.tostring(gapDays) + " trading days\nData to " + str.format_time(dataTime, "d MMM yyyy", "UTC") + (old ? " (over a week old)" : ""))
-    strip.cell(col, 1, " " + pair + (old ? "* " : " "), text_color=pair == chartPair ? chart.fg_color : GREY, bgcolor=tint, text_size=size.normal, text_formatting=pair == chartPair ? text.format_bold : text.format_none, tooltip=tip)
+stripCell(int col, string b, string q, float gap, float old, int t) =>
+    float  move = moveOf(gap, old)
+    int    side = sideOf(move)
+    bool   mine = b + q == chartPair
+    color  main = sideColor(side)
+    // One tint for every pair: the number itself says how big the move is
+    color  tint = color.new(main, mine ? 76 : 90)
+    string word = na(move) ? "n/a" : side == 0 ? "0.00" : (side > 0 ? "▲ " + b : "▼ " + q) + " " + size2(move)
+    string tip  = tipText(b, q, gap, old, t)
+    strip.cell(col, 1, " " + b + q + (isOld(t) ? "* " : " "), text_color=mine ? chart.fg_color : GREY, bgcolor=tint, text_size=size.normal, text_formatting=mine ? text.format_bold : text.format_none, tooltip=tip)
     strip.cell(col, 2, " " + word + " ", text_color=main, bgcolor=tint, text_size=size.normal, text_formatting=text.format_bold, tooltip=tip)
 
 if barstate.islast
-    string head = timeframe.in_seconds() > 86400 ? "Switch to a daily or lower timeframe" : known ? "Macro " + (math.abs(myTotal) > 0.25 ? str.lower(callText(myTotal, "", "", "favours ")) + (myTotal > 0 ? syminfo.basecurrency : syminfo.currency) : "is neutral") : "Macro covers the 7 major dollar pairs only"
-    strip.cell(0, 0, head, text_color=known ? scoreColor(myTotal) : GREY, text_size=size.normal, text_halign=text.align_right, text_formatting=text.format_bold, tooltip="Background only, not a buy or sell signal")
+    string head = timeframe.in_seconds() > 86400 ? "Switch to a daily or lower timeframe" : known ? yieldsText(base, quote) + ": " + signed(myGap) + "%, " + moveText(myMove, base, quote) + " in " + daysText : "Covers the 7 major dollar pairs only"
+    strip.cell(0, 0, head, text_color=sideColor(mySide), text_size=size.normal, text_halign=text.align_right, text_formatting=text.format_bold, tooltip=known ? tipText(base, quote, myGap, myOld, myTime) + "\nBackground only, not a buy or sell signal" : "")
     strip.merge_cells(0, 0, 6, 0)
     if showBoard and boardStyle == "Slim strip"
-        stripCell(0, "EUR", "USD", chgEUR, gapEUR, tEUR)
-        stripCell(1, "GBP", "USD", chgGBP, gapGBP, tGBP)
-        stripCell(2, "USD", "JPY", chgJPY, gapJPY, tJPY)
-        stripCell(3, "USD", "CHF", chgCHF, gapCHF, tCHF)
-        stripCell(4, "AUD", "USD", chgAUD, gapAUD, tAUD)
-        stripCell(5, "USD", "CAD", chgCAD, gapCAD, tCAD)
-        stripCell(6, "NZD", "USD", chgNZD, gapNZD, tNZD)
+        stripCell(0, "EUR", "USD", gapEUR, oldEUR, tEUR)
+        stripCell(1, "GBP", "USD", gapGBP, oldGBP, tGBP)
+        stripCell(2, "USD", "JPY", gapJPY, oldJPY, tJPY)
+        stripCell(3, "USD", "CHF", gapCHF, oldCHF, tCHF)
+        stripCell(4, "AUD", "USD", gapAUD, oldAUD, tAUD)
+        stripCell(5, "USD", "CAD", gapCAD, oldCAD, tCAD)
+        stripCell(6, "NZD", "USD", gapNZD, oldNZD, tNZD)
+    if showFacts
+        strip.cell(0, 3, factsText, text_color=GREY, text_size=size.small, text_halign=text.align_right, tooltip="Data to " + str.format_time(vixTime, "d MMM yyyy", "UTC"))
+        strip.merge_cells(0, 3, 6, 3)
 
 // ============================================================================
 // MARKET OPENS
 // ============================================================================
+// Height of the names row. Charts of other pairs have no yield gap, so use zero there.
+float namesY = nz(bottom + span * 0.1)
+
 var openLines  = array.new<line>()
 var openLabels = array.new<label>()
 string labelZone = openClock == "GMT" ? "GMT" : "Europe/London"
@@ -308,11 +303,11 @@ drawOpens(string name, string initial, string fullName, string zone, int openHou
             // Thin dotted lines through both panes, a little stronger for opens still to come
             color faint = color.new(col, future ? 10 : 40)
             openLines.push(line.new(x, close, x, close + syminfo.mintick, xloc=xloc.bar_time, extend=extend.both, color=faint, style=line.style_dotted, force_overlay=true))
-            openLines.push(line.new(x, 0, x, 1, xloc=xloc.bar_time, extend=extend.both, color=faint, style=line.style_dotted))
+            openLines.push(line.new(x, namesY, x, namesY + 0.01, xloc=xloc.bar_time, extend=extend.both, color=faint, style=line.style_dotted))
             // Names sit in one row at the foot of the lower pane, never over the candles.
             // Slower charts only have room for an initial.
             string clock = str.format_time(t, "HH:mm", labelZone)
-            openLabels.push(label.new(x, SCALE_BOTTOM + 12, slow ? initial : name + "\n" + clock, xloc=xloc.bar_time, style=label.style_none, textcolor=col, size=size.small, tooltip=fullName + " open, " + clock + (openClock == "GMT" ? " GMT" : " UK time") + str.format_time(t, ", EEE d MMM", labelZone)))
+            openLabels.push(label.new(x, namesY, slow ? initial : name + "\n" + clock, xloc=xloc.bar_time, style=label.style_none, textcolor=col, size=size.small, tooltip=fullName + " open, " + clock + (openClock == "GMT" ? " GMT" : " UK time") + str.format_time(t, ", EEE d MMM", labelZone)))
 
 if barstate.islast and timeframe.in_seconds() <= 14400
     while openLines.size() > 0
