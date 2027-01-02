@@ -16,10 +16,13 @@
 //
 //   Facts     S&P 500 latest close and its close 20 trading days earlier, and the VIX
 //
+//   Marks     on EURUSD only, practice ("paper") SELL and BUY trades from a fixed rule.
+//             See PAPER TRADES below. They can be switched off in the settings.
+//
 // Every number uses the last COMPLETED daily close, so past values never change.
 // Use it on daily or lower timeframes. It is background, not an entry signal: the
 // yield gap move on its own was not a proven edge in a 2004-2026 backtest.
-indicator("FX Macro Bias", shorttitle="Macro Bias", overlay=false, format=format.price, precision=2, max_lines_count=200, max_labels_count=200)
+indicator("FX Macro Bias", shorttitle="Macro Bias", overlay=false, format=format.price, precision=2, max_lines_count=500, max_labels_count=500)
 
 // ============================================================================
 // INPUTS
@@ -36,6 +39,8 @@ showLondon = input.bool(true, "London and Frankfurt (08:00 and 09:00 local)", gr
 showTokyo  = input.bool(true, "Tokyo (09:00 local)",                          group="4. Market opens", display=display.none)
 openDays   = input.int(5, "Trading days to show", minval=1, maxval=30,         group="4. Market opens", display=display.none)
 openClock  = input.string("GMT", "Show times in", options=["GMT", "UK clock"], group="4. Market opens", tooltip="The same in winter. In summer the UK clock is one hour ahead of GMT.", display=display.none)
+showSell   = input.bool(true, "Show paper SELL trades (EURUSD)", group="5. Paper trades", tooltip="Yield gap moved more than 0.0625 towards USD in 20 trading days, and the S&P 500 is higher than 20 trading days ago. Not proven to make money.", display=display.none)
+showBuy    = input.bool(true, "Show paper BUY trades (EURUSD)",  group="5. Paper trades", tooltip="The opposite: yield gap moved more than 0.0625 towards EUR, and the S&P 500 is lower. Weaker than the SELL rule in testing. Not proven to make money.", display=display.none)
 
 // ============================================================================
 // DATA
@@ -235,9 +240,120 @@ if showBoard and boardStyle == "Full table" and barstate.islast
     table.merge_cells(board, 0, 8, 5, 8)
 
 // ============================================================================
+// PAPER TRADES (EURUSD only, nothing is ever bought or sold)
+// ============================================================================
+// The same fixed rule as the backtest and the live paper log:
+//   SELL   German minus US 2-year gap fell more than 0.0625 in 20 trading days
+//          AND the S&P 500 closed above its close of 20 trading days ago
+//   BUY    the exact opposite of both
+//   Entry  the next ECB fix (14:15 Frankfurt, 13:15 London), using only daily closes
+//          that were already finished by then
+//   Exit   5 fixes later. One trade at a time for each side. If the signal is still on,
+//          the next trade starts where the last one ended.
+// These numbers are fixed on purpose and do not follow the settings above.
+// 2015-2026 after 2 pips cost: SELL 207 trades, +7 pips on average. BUY 96 trades,
+// +3 pips. Both are small enough to be luck.
+RULE_DAYS = 20
+RULE_MOVE = 0.0625
+RULE_HOLD = 5
+PAPER_SELL = #7b1fa2
+PAPER_BUY  = #0277bd
+bool isEurUsd = chartPair == "EURUSD" and timeframe.in_seconds() <= 86400
+
+ruleDaily() =>
+    float ch = close - close[RULE_DAYS]
+    [ch, ch[1], time_close]
+[gapCh0, gapCh1, gapTc] = request.security("TVC:DE02Y-TVC:US02Y", "D", ruleDaily(), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[spxCh0, spxCh1, spxTc] = request.security("SP:SPX", "D", ruleDaily(), lookahead=barmerge.lookahead_on)
+
+// +1 = BUY conditions, -1 = SELL conditions, from daily closes finished by time t
+gapSide(int t) =>
+    float ch = math.round(gapTc <= t ? gapCh0 : gapCh1, 4)
+    ch < -RULE_MOVE ? -1 : ch > RULE_MOVE ? 1 : 0
+spxSide(int t) =>
+    float ch = spxTc <= t ? spxCh0 : spxCh1
+    ch > 0 ? -1 : ch < 0 ? 1 : 0
+
+// Days without an ECB fix: weekends, 1 Jan, Good Friday, Easter Monday, 1 May, 25-26 Dec
+fixDay(int t) =>
+    string z = "Europe/Berlin"
+    int y = year(t, z)
+    int m = month(t, z)
+    int d = dayofmonth(t, z)
+    int w = dayofweek(t, z)
+    int a = y % 19
+    int b = math.floor(y / 100)
+    int c = y % 100
+    int h = (19 * a + b - math.floor(b / 4) - math.floor((b - math.floor((b + 8) / 25) + 1) / 3) + 15) % 30
+    int l = (32 + 2 * (b % 4) + 2 * math.floor(c / 4) - h - c % 4) % 7
+    int q = math.floor((a + 11 * h + 22 * l) / 451)
+    int n = h + l - 7 * q + 114
+    int easter = timestamp(z, y, math.floor(n / 31), n % 31 + 1, 14, 15)
+    int gone   = math.round((t - easter) / 86400000)
+    bool shut  = w == dayofweek.saturday or w == dayofweek.sunday or m == 1 and d == 1 or m == 5 and d == 1 or m == 12 and (d == 25 or d == 26) or gone == -2 or gone == 1
+    not shut
+
+// The candle that contains the fix (some brokers stamp candles a minute late)
+int  barEnd   = time_close - 1
+int  fixTime  = timestamp("Europe/Berlin", year(barEnd, "Europe/Berlin"), month(barEnd, "Europe/Berlin"), dayofmonth(barEnd, "Europe/Berlin"), 14, 15)
+int  fixSlack = timeframe.in_seconds() > 60 ? 120000 : 0
+bool fixBar   = isEurUsd and fixTime >= time - fixSlack and fixTime < time_close - fixSlack and fixDay(fixTime)
+
+// Price at the fix: exact on 15-minute charts and faster, the candle's average above that
+bool  exact    = timeframe.in_seconds() <= 900
+float fixPrice = exact ? open : ohlc4
+pipsText(float p) => timeframe.in_seconds() > 14400 ? "" : (exact ? "" : "about ") + str.format("{0,number,+0;-0}", p) + " pips"
+
+// side: -1 follows the SELL rule, +1 the BUY rule
+paper(int side, bool show, color col) =>
+    var int   held    = -1    // fixes since entry, -1 = no trade open
+    var int   quiet   = 0     // fixes in a row without a signal
+    var bool  ready   = false // wait for a quiet spell, so every timeframe shows the same trades
+    var int   inBar   = na
+    var int   inTime  = na
+    var float inPrice = na
+    string word = side < 0 ? "SELL" : "BUY"
+    if fixBar
+        bool on = gapSide(fixTime) == side and spxSide(fixTime) == side
+        if held >= 0
+            held += 1
+            if held == RULE_HOLD
+                float pips = side * (fixPrice - inPrice) * 10000 - 2
+                if show
+                    line.new(inBar, inPrice, bar_index, fixPrice, color=color.new(col, 30), style=line.style_dashed, force_overlay=true)
+                    label.new(bar_index, fixPrice, "exit" + (pipsText(pips) == "" ? "" : "\n" + pipsText(pips)), yloc=side < 0 ? yloc.belowbar : yloc.abovebar, style=side < 0 ? label.style_label_up : label.style_label_down, color=color.new(col, 85), textcolor=col, size=size.small, tooltip="Paper " + word + " closed after 5 trading days. Result is after 2 pips cost.", force_overlay=true)
+                held := -1
+        if on and held < 0 and ready
+            held    := 0
+            inBar   := bar_index
+            inTime  := fixTime
+            inPrice := fixPrice
+            if show
+                label.new(bar_index, fixPrice, "paper " + word, yloc=side < 0 ? yloc.abovebar : yloc.belowbar, style=side < 0 ? label.style_label_down : label.style_label_up, color=col, textcolor=color.white, size=size.small, tooltip="Paper trade only, from the yield gap and S&P 500 rule. Entered at " + str.format_time(fixTime, "HH:mm", "GMT") + " GMT, " + str.format_time(fixTime, "EEE d MMM yyyy", "GMT") + ". Not proven to make money, and nothing to do with the Rubber Band arrows.", force_overlay=true)
+        quiet := on ? 0 : quiet + 1
+        if quiet >= RULE_HOLD
+            ready := true
+    [held, inTime, inPrice, ready]
+
+[sellHeld, sellTime, sellPrice, sellReady] = paper(-1, showSell, PAPER_SELL)
+[buyHeld, buyTime, buyPrice, buyReady]     = paper(1, showBuy, PAPER_BUY)
+
+openText(string word, int side, int held, int t, float price) =>
+    string p = pipsText(side * (close - price) * 10000 - 2)
+    "Paper " + word + " open since " + dayText(t) + ", " + str.tostring(held) + " of 5 days done" + (p == "" ? "" : ", " + p + " so far")
+
+paperText() =>
+    int g = gapSide(timenow)
+    int x = spxSide(timenow)
+    string why = "yield gap " + (g < 0 ? "says sell" : g > 0 ? "says buy" : "has barely moved") + ", S&P 500 " + (x < 0 ? "says sell" : x > 0 ? "says buy" : "is flat")
+    string next = g != 0 and g == x ? "Both agree: " + why : "No new trade: " + why
+    string now = showSell and sellHeld >= 0 ? openText("SELL", -1, sellHeld, sellTime, sellPrice) : showBuy and buyHeld >= 0 ? openText("BUY", 1, buyHeld, buyTime, buyPrice) : sellReady and buyReady ? "No paper trade open" : "Use a 15-minute or slower chart to see paper trades"
+    now + "\n" + next
+
+// ============================================================================
 // HEADLINE AND STRIP
 // ============================================================================
-var table strip = table.new(position.top_right, 7, 4)
+var table strip = table.new(position.top_right, 7, 5)
 
 stripCell(int col, string b, string q, float gap, float old, int t) =>
     float  move = moveOf(gap, old)
@@ -266,6 +382,9 @@ if barstate.islast
     if showFacts
         strip.cell(0, 3, factsText, text_color=color.new(chart.fg_color, 20), text_size=size.normal, text_halign=text.align_right, tooltip=factsTip)
         strip.merge_cells(0, 3, 6, 3)
+    if (showSell or showBuy) and known
+        strip.cell(0, 4, isEurUsd ? paperText() : "Paper trade marks are for EURUSD only", text_color=isEurUsd ? PAPER_SELL : GREY, text_size=size.normal, text_halign=text.align_right, tooltip="Practice trades from one fixed rule, not proven to make money. SELL needs the yield gap to have moved more than 0.0625 towards USD and the S&P 500 to be higher than 20 trading days ago. BUY needs the opposite of both.")
+        strip.merge_cells(0, 4, 6, 4)
 
 // ============================================================================
 // MARKET OPENS
