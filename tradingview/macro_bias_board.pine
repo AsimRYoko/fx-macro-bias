@@ -39,7 +39,7 @@ openClock  = input.string("GMT", "Show times in", options=["GMT", "UK clock"], g
 // DATA
 // ============================================================================
 // How many days of gap the lower pane should leave room for
-int roomDays = timeframe.in_seconds() <= 1800 ? 3 : timeframe.in_seconds() <= 14400 ? 30 : 150
+int roomDays = timeframe.in_seconds() <= 1800 ? 3 : timeframe.in_seconds() <= 14400 ? 20 : 60
 
 gapSeries() =>
     float hi = ta.highest(close, roomDays)
